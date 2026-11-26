@@ -45,7 +45,22 @@ Use these names exactly in briefs, reviews and changelog entries. Every motion c
 | Swap | `swapClip` | One card, one drawing after another |
 | Tiles | `tilesClip` | A bento of cards, a drawing centred in each; the lime can walk tile to tile |
 
-## Motion library (`src/clips.js`, 50 clips → `motion/out/light/<id>.mp4` and `motion/out/dark/<id>.mp4`)
+## Effects (`src/fx.js`)
+
+| Canonical name | Code | Meaning |
+|---|---|---|
+| Scan Cone | `VS.fx.Cone(d, "cam", face)` | From the phone's camera to an object's face, with a sweep line crossing it; lives in the drawing's cone layer, under the person |
+| Captured Points | `VS.fx.Cloud(d, face)` | Points appearing over the scanned face |
+| Capture Mesh | `VS.fx.Mesh(d, face)` | A grid drawing itself over the scanned face |
+| Voice Waves | `VS.fx.Waves(d, "mouth")` | Arcs leaving the mouth or phone while a person talks |
+| Pulse | `VS.fx.Pulse(d, anchor)` | Rings expanding from a point (a ping, an alert) |
+| Screen | `VS.fx.ScreenGroup(d)` | Content mapped exactly onto a phone or laptop screen (its corners are anchors `scr-*`) |
+| Screen Content | `VS.fx.Content.*` | viewfinder, object (a drawing seen through the camera), wave, rows, progress, chat, calendar, dashboard, board, map, doc, image (a real app capture) |
+| Composition | `VS.fx.Compose(card, items)` | Several drawings in one card, centred as a group, with an overlay for links under them |
+| Link | `VS.fx.Link(card, over, a, b)` | A line that draws on between two things, with a running dot (ink, or the lime element) |
+| Staged Draw | `VS.fx.drawStages(d, t, stages)` | A scene draws group by group: room, objects, then the person |
+
+## Motion library (`src/clips.js` and `src/clips2.js`, 198 clips → `motion/out/light/<id>.mp4` and `motion/out/dark/<id>.mp4`)
 
 | Family | Clips |
 |---|---|
@@ -56,6 +71,17 @@ Use these names exactly in briefs, reviews and changelog entries. Every motion c
 | Swap (6) | swap-kitchen, swap-bath-laundry, swap-mechanical, swap-safety, swap-turn, swap-devices |
 | Tiles (6) | tiles-kitchen, tiles-mechanical, tiles-bath-laundry, tiles-six, tiles-six-walk, tiles-building-plan |
 | App (8) | app-field-home, app-report, app-push-work-order, app-phone-pair, app-board-zoom, app-reports, app-locations, app-work-orders |
+| Walk and talk (21) | walk-<room>-<object> (sweep), -mesh, -phone (zoom to the screen): kitchen, bathroom, utility, living, roof |
+| Talk to the agent (7) | talk-record, talk-report, talk-laptop, talk-calendar, talk-chat, talk-kitchen, talk-living |
+| Phone scan (29) | phone-viewfinder, phone-progress, phone-findings, phone-chat, phone-calendar, phone-voice, phone-report, phone-mesh, phone-points, phone-sees-<object> (14), phone-app-<screen> (6) |
+| Scan a thing (20) | scan-<object> (14), scan-<object>-mesh (6) |
+| Laptop (12) | laptop-dashboard, -board, -map, -chat, -calendar, -report, -findings, -zoom-dashboard, -app-maintenance-board, -app-reports, -app-locations, -app-board-zoom |
+| Connected (19) | sync-phone-laptop, capture-record-laptop, person-record-laptop, team-to-laptop, dispatch-to-vendor, resident-manager, thermostat-alert, detector-alert, building-record-laptop, learning-loop, own-model, hub-in, hub-out-<channel> (6) |
+| Agents act (9) | best-quote, bill-checked, jobs-batched, resident-intake, capture-to-approval, owner-reporting, early-warning, ask-plain-words, brief-before-job |
+| Living record (4) | record-builds, captures-into-record, unit-record, floors-records |
+| Portfolio (3) | portfolio-map, portfolio-warning, portfolio-report |
+| Draw, new (18) | draw-person-scan, draw-person-talk, draw-person-stand, draw-record-stack, draw-report, draw-calendar, draw-chat, draw-envelope, draw-sheet, draw-quote, draw-invoice, draw-server, draw-badge, draw-room-<room> (5) |
+| Tiles, new (3) | tiles-channels, tiles-people, tiles-agents |
 
 ## Drawings
 
@@ -66,6 +92,10 @@ Use these names exactly in briefs, reviews and changelog entries. Every motion c
 | Face Tone | `tone-*` tokens; roles `data-f` / `data-s` set by `iso.py` | Flat fill by the way a face turns: top, left, right, curved side, dark accent |
 | Rounded Box | `Drawing(round=r)` in `iso.py`; `ROUND` in `build.py` | A box with rounded vertical corners |
 | Phone | `illustrations/phone_site.py` from `sources/phone-site.svg` | The website's isometric phone with the capture record button |
+| Person | `person()` in `illustrations/scenes_motion.py` | The library's one figure: scanning (back to the viewer, phone up), talking or standing |
+| Hand-held Phone | `phone_prop()` in `scenes_motion.py` | The small upright phone a person holds or holds up to an object; its screen corners are anchors |
+| Room | `room-*` in `scenes_motion.py` | Cutaway room (floor, two back walls) with library objects against the walls and the person in front |
+| Prop | `record-stack`, `report`, `calendar`, `chat`, `envelope`, `sheet`, `quote`, `invoice`, `server`, `badge` | Small isometric objects for the agent, record and connection clips |
 | Anchor | `illustrations/anchors.json` | Named points on a drawing: lime parts, zoom targets, the capture route |
 
 ## Still layouts (`templates/`)

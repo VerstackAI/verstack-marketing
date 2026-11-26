@@ -6,7 +6,7 @@ Read `RULES.md`, then `COMPONENT_INDEX.md`, before making or changing any graphi
 
 - `brand/`: logos, fonts (Inter, IBM Plex Sans), `tokens.json` (the token source).
 - `design-system/`: the code-based design system. `src/` holds tokens, assets, the engine, components and the clip library; `index.html` is the catalog; `player.html` plays one clip; `scripts/verify.py` checks clips.
-- `illustrations/`: the drawing engine and the 21 public drawings. The phone comes from the website (`sources/phone-site.svg`, `phone_site.py`). Private scenes load only from a folder passed on the command line.
+- `illustrations/`: the drawing engine, the 21 object drawings and the motion scenes (`scenes_motion.py`: the person, rooms, phone-and-object scans, props). The phone comes from the website (`sources/phone-site.svg`, `phone_site.py`). Private scenes load only from a folder passed on the command line.
 - `product-ui/`: real app screens and parts with `anchors.json`. Regenerate with `python3 product-ui/capture.py` while the web app (mock mode, port 4670) and the design canvas (port 4680) run from a verstack-mvp checkout.
 - `motion/`: `render.py` and the rendered MP4s in `out/light/` and `out/dark/`. Clips are defined in `design-system/src/clips.js`, not here.
 - `templates/`: still layouts. `python3 templates/gen.py`, then `scripts/render.sh templates/<name>.html <out.png>`.

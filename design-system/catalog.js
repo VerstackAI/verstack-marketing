@@ -24,7 +24,14 @@
 
   // Live clip previews ----------------------------------------------------------
   const live = new Map();
-  const io = new IntersectionObserver((entries) => entries.forEach((e) => { const p = live.get(e.target); if (p) p.visible = e.isIntersecting; }), { rootMargin: "200px" });
+  // WHY: about 200 clips, some with whole rooms in them: each one is built only when it first
+  // scrolls near the screen, and only plays while visible.
+  const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+    const p = live.get(e.target);
+    if (!p) return;
+    p.visible = e.isIntersecting;
+    if (p.visible && !p.mounted) p.mount();
+  }), { rootMargin: "300px" });
 
   function preview(id, W, H, theme = "light") {
     const def = VS.clips.find((c) => c.id === id);
@@ -36,16 +43,19 @@
     stage.appendChild(inner);
     a.appendChild(stage);
     a.appendChild(make("div", "meta", `${def.name}<span>${id}</span>`));
-    const state = { visible: false, stop: null };
+    const state = { visible: false, stop: null, mounted: false };
     live.set(stage, state);
     const fit = () => { inner.style.transform = `scale(${stage.clientWidth / W})`; };
     new ResizeObserver(fit).observe(stage);
-    // Mount once the card is in the page, so drawings can measure themselves.
-    requestAnimationFrame(async () => {
-      const m = await VS.mount(inner, id, { W, H, theme });
-      fit();
-      state.stop = VS.play(m, { isVisible: () => state.visible });
-    });
+    // Mount once the card is near the screen, so drawings can measure themselves.
+    state.mount = () => {
+      state.mounted = true;
+      requestAnimationFrame(async () => {
+        const m = await VS.mount(inner, id, { W, H, theme });
+        fit();
+        state.stop = VS.play(m, { isVisible: () => state.visible });
+      });
+    };
     io.observe(stage);
     return a;
   }

@@ -1,0 +1,484 @@
+"""Motion scenes: a person, a hand-held phone, rooms and props, built from the library.
+
+Data flow: build.py calls scenes(lib) with the object drawing functions; each scene draws into
+one iso.Drawing (so nearer things hide farther ones), wraps its parts in groups for staged
+draw-on, and records anchors the motion code uses:
+  scr-tl/tr/bl/br   the hand-held phone's screen corners (content is mapped onto it)
+  cam               the phone's back camera, where a scan cone starts
+  <obj>-part        the part of an object that turns lime
+  <obj>-q-tl/tr/bl  the face of an object a scan cone lands on
+Rooms are cutaway: a floor and the two back walls, objects against the walls, the person last.
+"""
+import math
+
+from iso import rounded_rect
+
+SKIN, HAIR, CLOTH, TROUSERS = "top", "accent", "bg", "accent"
+
+
+def _ell(cx, cy, rx, ry, n=40):
+    return [(cx + rx * math.cos(2 * math.pi * i / n), cy + ry * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+
+# --- the hand-held phone --------------------------------------------------------------------
+def phone_prop(d, cx, cy, cz, facing="+y", w=0.9, h=1.85, t=0.13):
+    """An upright phone centred at (cx, cy, cz). facing +y: its screen toward the viewer (the
+    screen corners become anchors); -y: its back toward the viewer, camera lenses showing."""
+    x0, z0 = cx - w / 2, cz - h / 2
+    y1 = cy + t / 2
+    d.box(x0, cy - t / 2, z0, w, t, h)
+    if facing == "+y":
+        d.panel_on("y", y1, x0 + 0.04, z0 + 0.04, x0 + w - 0.04, z0 + h - 0.04, 0.12 * w, fill="accent")
+        m = 0.07 * w / 0.9
+        tl, tr, bl = (x0 + m, y1, z0 + h - 1.7 * m), (x0 + w - m, y1, z0 + h - 1.7 * m), (x0 + m, y1, z0 + 1.7 * m)
+        d.panel_on("y", y1, tl[0], bl[2], tr[0], tl[2], 0.1 * w, fill="top", stroke="muted")
+        d.layer("screen")
+        d.screen("scr", tl, tr, bl)
+        d.anchor("cam", (cx - 0.25 * w, cy - t / 2, z0 + h * 0.86))
+    else:
+        d.panel_on("y", y1, x0 + 0.08, z0 + h - 0.62 * w, x0 + 0.5 * w, z0 + h - 0.08, 0.1 * w, fill="side")
+        for dz in (0.16, 0.36):
+            d.circle_on("y", (x0 + 0.2 * w, y1, z0 + h - dz * w), 0.08 * w, fill="accent")
+        d.anchor("cam", (x0 + 0.2 * w, y1, z0 + h - 0.26 * w))
+
+
+# --- a person in the library's style ----------------------------------------------------------
+def _head(d, c, r, back):
+    """Head with hair. From behind the hair covers the head down to the nape; from the front it
+    is a cap with a curved hairline."""
+    d.sphere(c, r, fill=SKIN)
+    X, Y = d._proj(c)
+    R = r * d.s * math.sqrt(1.5)
+    top = [(X + R * math.cos(a), Y + R * math.sin(a)) for a in [math.pi + math.pi * i / 40 for i in range(41)]]
+    if back:
+        line = [(X + R * math.cos(a), Y + R * 0.62 * math.sin(a)) for a in [math.pi * i / 40 for i in range(41)]]
+    else:
+        line = [(X + R * math.cos(a), Y - 0.12 * R + R * 0.32 * math.sin(a)) for a in [math.pi * i / 40 for i in range(41)]]
+    d.poly2(top + line, HAIR, "stroke")
+
+
+def _body(d, x, y):
+    """Hips, torso, shoulders, neck: the middle of the figure."""
+    d.slab(_ell(x, y, 1.72, 1.05), 7.3, 9.2, fill=TROUSERS)
+    d.slab(_ell(x, y, 2.0, 1.18), 9.0, 13.75)
+    d.capsule((x - 1.6, y, 13.55), (x + 1.6, y, 13.55), 0.62, fill=CLOTH)
+    d.cylinder_z(x, y, 0.42, 13.9, 14.75, fill=SKIN)
+
+
+def _legs(d, x, y, toes):
+    for sx in (-0.72, 0.72):
+        d.capsule((x + sx, y, 0.95), (x + sx, y, 7.9), 0.7, fill=TROUSERS)
+    for sx in (-0.72, 0.72):
+        d.box(x + sx - 0.48, y + (toes - 0.55 if toes > 0 else toes - 0.75), 0, 0.96, 2.0, 0.7, fill="side")
+
+
+def person(d, x, y, pose="scan"):
+    """A person, feet at (x, y). scan: faces into the scene (up-right) holding a phone up, its
+    screen toward the viewer. talk: faces the viewer, phone held near the mouth. stand: faces
+    the viewer, arms down. Parts are drawn far to near."""
+    old = d.round
+    d.round = 0.6
+    if pose == "scan":
+        ph = (x + 1.8, y - 2.9, 13.1)
+        hz = ph[2] - 0.82  # hands hold the phone's bottom corners, so the screen stays clear
+        phone_prop(d, *ph)
+        d.sphere((ph[0] - 0.5, ph[1] + 0.1, hz), 0.34, fill=SKIN)
+        d.capsule((x - 1.95, y - 0.1, 13.4), (x - 0.9, y - 1.5, 10.9), 0.44, fill=CLOTH)
+        d.capsule((x - 0.9, y - 1.5, 10.9), (ph[0] - 0.55, ph[1] + 0.1, hz - 0.1), 0.36, fill=CLOTH)
+        _legs(d, x, y, -0.6)
+        _body(d, x, y)
+        _head(d, (x, y + 0.05, 15.8), 1.12, back=True)
+        d.capsule((x + 1.95, y - 0.1, 13.4), (x + 2.6, y - 1.3, 10.7), 0.44, fill=CLOTH)
+        d.capsule((x + 2.6, y - 1.3, 10.7), (ph[0] + 0.55, ph[1] + 0.1, hz - 0.15), 0.36, fill=CLOTH)
+        d.sphere((ph[0] + 0.5, ph[1] + 0.12, hz), 0.34, fill=SKIN)
+    else:
+        talk = pose == "talk"
+        d.capsule((x - 1.95, y + 0.1, 13.4), (x - 2.3, y + 0.25, 9.0), 0.44, fill=CLOTH)
+        d.sphere((x - 2.3, y + 0.3, 8.5), 0.36, fill=SKIN)
+        _legs(d, x, y, 0.6)
+        _body(d, x, y)
+        _head(d, (x, y, 15.8), 1.12, back=False)
+        if talk:
+            d.capsule((x + 1.95, y + 0.1, 13.4), (x + 2.55, y + 1.3, 11.6), 0.44, fill=CLOTH)
+            d.capsule((x + 2.55, y + 1.3, 11.6), (x + 1.3, y + 1.8, 14.3), 0.36, fill=CLOTH)
+            phone_prop(d, x + 0.85, y + 1.85, 15.0, facing="-y", w=0.85, h=1.75)
+            d.sphere((x + 1.3, y + 2.0, 14.5), 0.34, fill=SKIN)
+            d.anchor("mouth", (x + 0.3, y + 1.1, 15.4))
+        else:
+            d.capsule((x + 1.95, y + 0.1, 13.4), (x + 2.3, y + 0.25, 9.0), 0.44, fill=CLOTH)
+            d.sphere((x + 2.3, y + 0.3, 8.5), 0.36, fill=SKIN)
+    d.anchor("head", (x, y, 17.1))
+    d.round = old
+
+
+# --- rooms ---------------------------------------------------------------------------------------
+def room(d, W, D, H, tiles=3.0):
+    """Floor slab with a tile grid, and the two back walls (cutaway at height H)."""
+    d.group("room")
+    d.box(-0.4, -0.4, -0.5, W + 0.4, D + 0.4, 0.5)
+    k = tiles
+    while k < W:
+        d.line3((k, 0, 0), (k, D, 0), stroke="muted", sw=1)
+        k += tiles
+    k = tiles
+    while k < D:
+        d.line3((0, k, 0), (W, k, 0), stroke="muted", sw=1)
+        k += tiles
+    d.box(-0.4, -0.4, 0, W + 0.4, 0.4, H)
+    d.box(-0.4, 0.0, 0, 0.4, D, H)
+    d.end()
+
+
+def window(d, x0, x1, z0, z1):
+    """A window on the back wall (its face at y = 0)."""
+    d.rect_on("y", 0, x0, z0, x1, z1, fill="side")
+    d.rect_on("y", 0, x0 + 0.25, z0 + 0.25, x1 - 0.25, z1 - 0.25, fill="top", stroke="muted")
+    xm = (x0 + x1) / 2
+    d.line3((xm, 0, z0 + 0.25), (xm, 0, z1 - 0.25), stroke="muted")
+    d.box(x0 - 0.3, 0, z0 - 0.3, x1 - x0 + 0.6, 0.5, 0.3)
+
+
+def cabinet(d, x, w, depth=6.0, h=8.6, top=True):
+    """Base cabinet with a door split and a countertop."""
+    d.box(x, 0.2, 0, w, depth, h)
+    d.rect_on("y", depth + 0.2, x + 0.25, 0.6, x + w - 0.25, h - 0.9, stroke="muted")
+    if w > 3.2:
+        d.line3((x + w / 2, depth + 0.2, 0.6), (x + w / 2, depth + 0.2, h - 0.9), stroke="muted")
+    d.rect_on("y", depth + 0.2, x + 0.25, h - 0.75, x + w - 0.25, h - 0.15, stroke="muted")
+    if top:
+        d.box(x - 0.05, 0.1, h, w + 0.1, depth + 0.45, 0.35)
+
+
+def upper(d, x, w, z=11.6, h=4.2, depth=3.4):
+    d.box(x, 0.2, z, w, depth, h)
+    d.rect_on("y", depth + 0.2, x + 0.25, z + 0.25, x + w - 0.25, z + h - 0.25, stroke="muted")
+    if w > 3.2:
+        d.line3((x + w / 2, depth + 0.2, z + 0.25), (x + w / 2, depth + 0.2, z + h - 0.25), stroke="muted")
+
+
+def target(d, name, part_anchor, x0, x1, yf, z0, z1):
+    """Name an object in a scene: its lime part and the face a scan cone lands on."""
+    if part_anchor in d.anchors:
+        d.anchors[f"{name}-part"] = d.anchors[part_anchor]
+    d.anchor(f"{name}-q-tl", (x0, yf, z1))
+    d.anchor(f"{name}-q-tr", (x1, yf, z1))
+    d.anchor(f"{name}-q-bl", (x0, yf, z0))
+
+
+# --- props for the agent and connection clips --------------------------------------------------
+def record_stack(d):
+    """The living record: one record per unit, built up layer by layer."""
+    for k in range(4):
+        z = k * 0.8
+        d.group(f"layer-{k}")
+        d.slab(rounded_rect(0, 0, 8, 6, 0.7), z, z + 0.5)
+        d.end()
+    zt = 3 * 0.8 + 0.5
+    d.panel_on("z", zt, 0.8, 0.8, 4.4, 5.2, 0.3, stroke="muted")
+    d.line3((2.6, 0.8, zt), (2.6, 5.2, zt), stroke="muted", sw=1)
+    d.line3((0.8, 3.0, zt), (2.6, 3.0, zt), stroke="muted", sw=1)
+    for k, y in enumerate((1.2, 2.2, 3.2, 4.2)):
+        d.panel_on("z", zt, 5.0, y, 7.2 - (k % 2) * 0.8, y + 0.5, 0.2, fill="side")
+    d.circle_on("z", (6.6, 4.9, zt), 0.32, fill="accent")
+    d.anchor("top", (4, 3, zt))
+    d.anchor("dot", (6.6, 4.9, zt))
+
+
+def report(d):
+    """A report: two sheets, header, photo, findings lines and a check badge."""
+    d.slab([(0.7, -0.5), (7.7, -0.5), (7.7, 8.9), (0.7, 8.9)], 0, 0.12)
+    d.slab([(0, 0), (7, 0), (7, 9.4), (0, 9.4)], 0.12, 0.26)
+    z = 0.26
+    d.panel_on("z", z, 0.6, 0.6, 4.2, 1.3, 0.15, fill="accent")
+    d.panel_on("z", z, 0.6, 1.9, 3.4, 4.7, 0.2, fill="side", stroke="muted")
+    d.poly3([(0.8, 4.4, z), (1.7, 3.1, z), (2.3, 3.8, z), (2.8, 3.2, z), (3.2, 4.4, z)], close=False, stroke="muted", sw=1)
+    for k, w in enumerate((2.6, 2.0, 2.4, 1.6)):
+        d.panel_on("z", z, 3.9, 2.0 + k * 0.7, 3.9 + w, 2.35 + k * 0.7, 0.12, fill="side", stroke=None)
+    for k, w in enumerate((5.6, 4.8, 5.2, 3.6)):
+        d.panel_on("z", z, 0.6, 5.3 + k * 0.7, 0.6 + w, 5.65 + k * 0.7, 0.12, fill="side", stroke=None)
+    d.circle_on("z", (5.6, 8.1, z), 0.75, fill="top")
+    d.poly3([(5.6 - 0.3, 8.1 + 0.15, z), (5.6 + 0.12, 8.1 + 0.25, z), (5.6 - 0.12, 8.1 - 0.62, z)], close=False, sw=1.6)
+    d.anchor("check", (5.6, 8.1, z))
+    d.anchor("photo", (2.0, 3.3, z))
+
+
+def calendar(d):
+    """A calendar tile: binder rings, header band, a month of day cells."""
+    d.slab(rounded_rect(0, 0, 8.4, 7.4, 0.5), 0, 0.4)
+    z = 0.4
+    d.panel_on("z", z, 0.4, 0.4, 8.0, 1.5, 0.25, fill="side")
+    for x in (2.2, 6.2):
+        d.capsule((x, 0.95, z), (x, 0.95, z + 0.9), 0.16, fill="accent")
+    for r in range(4):
+        for c in range(7):
+            x, y = 0.55 + c * 1.05, 1.95 + r * 1.3
+            d.panel_on("z", z, x, y, x + 0.85, y + 1.05, 0.15, stroke="muted", sw=1)
+            d.anchor(f"day-{r}-{c}", (x + 0.42, y + 0.52, z))
+    d.anchor("day", (0.55 + 4 * 1.05 + 0.42, 1.95 + 2 * 1.3 + 0.52, z))
+
+
+def chat(d):
+    """A message bubble with three dots."""
+    d.slab([(1.6, 4.6), (3.1, 4.6), (1.0, 6.7)], 0, 0.45)
+    d.slab(rounded_rect(0, 0, 8, 5.2, 1.3), 0, 0.45)
+    for x in (2.6, 4.0, 5.4):
+        d.circle_on("z", (x, 2.6, 0.45), 0.42, fill="accent")
+    d.anchor("dots", (4.0, 2.6, 0.45))
+
+
+def envelope(d):
+    """An envelope with its flap and a seal."""
+    d.slab([(0, 0), (8, 0), (8, 5.4), (0, 5.4)], 0, 0.3)
+    z = 0.3
+    d.poly3([(0, 5.4, z), (3.2, 2.9, z)], close=False, stroke="muted", sw=1)
+    d.poly3([(8, 5.4, z), (4.8, 2.9, z)], close=False, stroke="muted", sw=1)
+    d.poly3([(0, 0, z), (4, 3.0, z), (8, 0, z)], fill="side")
+    d.circle_on("z", (4, 3.0, z), 0.45, fill="accent")
+    d.anchor("seal", (4, 3.0, z))
+
+
+def sheet(d):
+    """A spreadsheet tile: header row, grid."""
+    d.slab(rounded_rect(0, 0, 8.4, 7.0, 0.4), 0, 0.35)
+    z = 0.35
+    d.panel_on("z", z, 0.4, 0.4, 8.0, 1.4, 0.15, fill="side")
+    for k in range(1, 5):
+        x = 0.4 + k * 1.52
+        d.line3((x, 0.4, z), (x, 6.6, z), stroke="muted", sw=1)
+    for k in range(1, 6):
+        y = 1.4 + k * 1.04
+        d.line3((0.4, y, z), (8.0, y, z), stroke="muted", sw=1)
+    d.rect_on("z", z, 0.4, 0.4, 8.0, 6.6, stroke="muted")
+    d.panel_on("z", z, 3.5, 3.6, 4.9, 4.4, 0.1, fill="accent")
+    d.anchor("cell", (4.2, 4.0, z))
+
+
+def quote(d):
+    """A quote card: trade line, items, and the price block."""
+    d.slab(rounded_rect(0, 0, 6.2, 8.2, 0.5), 0, 0.3)
+    z = 0.3
+    d.circle_on("z", (1.1, 1.1, z), 0.55, fill="side")
+    d.panel_on("z", z, 2.0, 0.8, 5.4, 1.4, 0.15, fill="side", stroke=None)
+    for k, w in enumerate((4.6, 3.8, 4.2)):
+        d.panel_on("z", z, 0.6, 2.5 + k * 0.9, 0.6 + w, 2.9 + k * 0.9, 0.12, fill="side", stroke=None)
+    d.line3((0.6, 5.6, z), (5.6, 5.6, z), stroke="muted", sw=1)
+    d.panel_on("z", z, 3.0, 6.2, 5.6, 7.4, 0.2, fill="accent")
+    d.anchor("price", (4.3, 6.8, z))
+
+
+def invoice(d):
+    """A bill: lines, a total box and the checked stamp."""
+    d.slab([(0, 0), (7, 0), (7, 9.4), (0, 9.4)], 0, 0.14)
+    z = 0.14
+    d.panel_on("z", z, 0.6, 0.6, 3.2, 1.3, 0.15, fill="accent")
+    for k in range(5):
+        y = 2.0 + k * 0.85
+        d.panel_on("z", z, 0.6, y, 4.4, y + 0.35, 0.12, fill="side", stroke=None)
+        d.panel_on("z", z, 5.2, y, 6.4, y + 0.35, 0.12, fill="side", stroke=None)
+    d.line3((0.6, 6.5, z), (6.4, 6.5, z), stroke="muted")
+    d.panel_on("z", z, 4.2, 6.9, 6.4, 7.7, 0.15, stroke="muted")
+    d.circle_on("z", (2.0, 7.9, z), 1.0, stroke="stroke")
+    d.circle_on("z", (2.0, 7.9, z), 0.78, fill="top", stroke="muted", sw=1)
+    d.poly3([(2.0 - 0.32, 7.9 + 0.15, z), (2.0 + 0.13, 7.9 + 0.27, z), (2.0 - 0.13, 7.9 - 0.68, z)], close=False, sw=1.6)
+    d.anchor("stamp", (2.0, 7.9, z))
+
+
+def server(d):
+    """Your own model: a small stack of compute units with status lights and vents."""
+    for k in range(3):
+        z = k * 2.0
+        d.box(0, 0, z, 7.0, 6.0, 1.7)
+        for v in range(10):
+            x = 2.6 + v * 0.38
+            d.line3((x, 6.0, z + 0.4), (x, 6.0, z + 1.3), stroke="muted", sw=1)
+        d.circle_on("y", (0.8, 6.0, z + 0.85), 0.2, fill="accent")
+        d.circle_on("y", (1.5, 6.0, z + 0.85), 0.2, fill="top")
+        d.anchor(f"led-{k}", (0.8, 6.0, z + 0.85))
+    zt = 2 * 2.0 + 1.7
+    d.panel_on("z", zt, 2.2, 1.7, 4.8, 4.3, 0.2, fill="accent")
+    for k in range(5):
+        u = 2.45 + k * 0.52
+        d.line3((u, 1.3, zt), (u, 1.7, zt), stroke="muted", sw=1)
+        d.line3((u, 4.3, zt), (u, 4.7, zt), stroke="muted", sw=1)
+        d.line3((1.8, 1.95 + k * 0.52, zt), (2.2, 1.95 + k * 0.52, zt), stroke="muted", sw=1)
+        d.line3((4.8, 1.95 + k * 0.52, zt), (5.2, 1.95 + k * 0.52, zt), stroke="muted", sw=1)
+    d.anchor("led", (0.8, 6.0, 4.85))
+    d.anchor("chip", (3.5, 3.0, zt))
+
+
+def badge(d):
+    """A check badge."""
+    d.cylinder_z(0, 0, 2.4, 0, 0.55)
+    d.circle_on("z", (0, 0, 0.55), 1.95, stroke="muted", sw=1)
+    d.poly3([(-0.78, 0.38, 0.55), (0.33, 0.67, 0.55), (-0.31, -1.69, 0.55)], close=False, sw=2.2)
+    d.anchor("check", (0, 0, 0.55))
+
+
+# --- scenes --------------------------------------------------------------------------------------
+def scenes(lib):
+    """All motion scenes, given the library's object drawing functions (name -> fn)."""
+    out = {}
+
+    def place(d, name, x, y, z=0.0, part=None, fn=None):
+        """Draw library object `name` at (x, y, z); return its measured box (x0, y0, x1, y1, z1)."""
+        before = len(d.els)
+        with d.at(x, y, z):
+            (fn or lib[name])(d)
+        return before
+
+    def kitchen(d, pose):
+        room(d, 30, 22, 16)
+        d.group("objects")
+        window(d, 7.6, 11.2, 10.4, 15.0)
+        place(d, "fridge", 0.6, 0.2)
+        target(d, "fridge", "dispenser", 0.6, 6.6, 6.8, 0.6, 13.6)
+        cabinet(d, 7.0, 4.4)
+        place(d, "range", 11.6, 0.2)
+        target(d, "range", "hob", 11.6, 17.6, 5.8, 0.5, 8.4)
+        d.box(12.1, 0.2, 12.4, 5.0, 3.6, 1.0)
+        d.box(13.6, 0.2, 13.4, 2.0, 1.6, 2.6)
+        cabinet(d, 17.8, 4.0)
+        place(d, "dishwasher", 22.0, 0.0)
+        target(d, "dishwasher", "display", 22.0, 28.0, 6.2, 0.6, 8.3)
+        cabinet(d, 28.2, 1.8)
+        upper(d, 17.8, 4.0)
+        upper(d, 22.0, 6.0)
+        d.end()
+        d.layer("cone")
+        d.group("person")
+        person(d, 12.0, 20.0, pose)
+        d.end()
+
+    def bathroom(d, pose):
+        room(d, 26, 20, 16)
+        d.group("objects")
+        d.panel_on("y", 0, 1.6, 9.0, 6.0, 14.6, 0.4, fill="side")
+        d.panel_on("y", 0, 1.9, 9.3, 5.7, 14.3, 0.3, fill="top", stroke="muted")
+        place(d, "vanity", 0.8, 0.0)
+        target(d, "vanity", "basin", 0.8, 7.2, 4.4, 0.3, 7.6)
+        place(d, "toilet", 9.4, 0.2)
+        target(d, "toilet", "seat", 9.6, 13.8, 6.9, 0.2, 7.5)
+        d.box(16.0, 0.2, 0, 9.6, 6.4, 5.0)
+        d.panel_on("z", 5.0, 16.5, 0.7, 25.1, 6.1, 0.9, fill="side", stroke="muted")
+        d.capsule((17.4, 0.4, 7.6), (17.4, 1.8, 7.6), 0.18, fill="side")
+        d.end()
+        d.layer("cone")
+        d.group("person")
+        person(d, 6.5, 17.5, pose)
+        d.end()
+
+    def utility(d, pose):
+        room(d, 30, 20, 17)
+        d.group("objects")
+        place(d, "electrical-panel", 0.8, 0.0, 3.5)
+        target(d, "electrical-panel", "main", 0.8, 6.0, 1.0, 3.5, 13.9)
+        place(d, "water-heater", 10.0, 3.0)
+        target(d, "water-heater", "plate", 7.5, 12.5, 5.5, 0.4, 10.6)
+        place(d, "furnace", 14.0, 0.2)
+        target(d, "furnace", "filter", 14.0, 19.6, 6.2, 0.4, 13.8)
+        place(d, "washer-dryer", 22.0, 0.2)
+        target(d, "washer-dryer", "washer", 22.0, 28.0, 6.5, 0.4, 12.6)
+        d.end()
+        d.layer("cone")
+        d.group("person")
+        person(d, 10.5, 18.0, pose)
+        d.end()
+
+    def living(d, pose):
+        room(d, 28, 22, 16)
+        d.group("objects")
+        window(d, 2.0, 9.0, 6.0, 14.0)
+        place(d, "thermostat", 13.0, -0.1, 9.0)
+        target(d, "thermostat", "dial", 13.0, 18.2, 0.85, 9.0, 14.2)
+        d.box(20.0, 0.2, 0, 7.4, 2.4, 3.2)
+        d.rect_on("y", 2.6, 20.3, 0.5, 27.1, 2.9, stroke="muted")
+        d.line3((23.7, 2.6, 0.5), (23.7, 2.6, 2.9), stroke="muted")
+        d.box(20.4, 0.0, 5.6, 6.6, 0.35, 4.0, fill="accent")
+        d.panel_on("z", 0.02, 6.0, 7.0, 18.0, 15.0, 0.4, stroke="muted")
+        d.box(0.2, 6.0, 0, 4.4, 10.0, 2.4)
+        d.box(0.2, 6.0, 2.4, 1.5, 10.0, 3.2)
+        d.box(0.2, 5.0, 0, 4.6, 1.2, 4.0)
+        d.box(0.2, 16.0, 0, 4.6, 1.2, 4.0)
+        for k in range(2):
+            d.box(1.8, 6.4 + k * 4.8, 2.4, 2.6, 4.6, 0.6)
+        d.box(6.4, 8.6, 0, 5.0, 4.0, 2.6)
+        d.box(6.2, 8.4, 2.6, 5.4, 4.4, 0.3)
+        d.end()
+        d.layer("cone")
+        d.group("person")
+        person(d, 17.0, 19.5, pose)
+        d.end()
+
+    def roof(d, pose):
+        d.group("room")
+        d.box(-0.4, -0.4, -0.8, 34.8, 26.8, 0.8)
+        d.box(-0.4, -0.4, 0, 34.8, 0.6, 1.6)
+        d.box(-0.4, 0.2, 0, 0.6, 26.0, 1.6)
+        d.end()
+        d.group("objects")
+        place(d, "rooftop-unit", 2.0, 2.0)
+        target(d, "rooftop-unit", "hood", 2.0, 13.9, 9.0, 0.3, 5.6)
+        place(d, "condenser", 18.0, 2.0)
+        target(d, "condenser", "fan-ring", 18.0, 26.0, 10.0, 0.4, 6.8)
+        d.box(28.0, 2.0, 0, 4.0, 4.0, 2.0)
+        d.box(27.8, 1.8, 2.0, 4.4, 4.4, 0.3)
+        for x in (30.0, 31.5):
+            d.cylinder_z(x, 10.0, 0.35, 0, 3.0)
+        d.end()
+        d.layer("cone")
+        d.group("person")
+        person(d, 24.0, 22.5, pose)
+        d.end()
+
+    rooms = {"kitchen": kitchen, "bathroom": bathroom, "utility": utility, "living": living, "roof": roof}
+    for rname, fn in rooms.items():
+        out[f"room-{rname}"] = ((lambda f: lambda d: f(d, "scan"))(fn), 22)
+    out["room-kitchen-talk"] = (lambda d: kitchen(d, "talk"), 22)
+    out["room-living-talk"] = (lambda d: living(d, "talk"), 22)
+
+    def solo(pose):
+        def fn(d):
+            d.group("room")
+            d.slab(_ell(0, 0, 5.2, 5.2, 64), -0.6, 0)
+            d.end()
+            d.layer("cone")
+            d.group("person")
+            person(d, 0, 0, pose)
+            d.end()
+        return fn
+
+    for pose in ("scan", "talk", "stand"):
+        out[f"person-{pose}"] = (solo(pose), 40)
+
+    # An object with a phone held up in front of it: the phone scans the object.
+    SCAN = {
+        "dishwasher": ("display", (0, 6.0), 6.2, 8.4), "fridge": ("dispenser", (0, 6.0), 6.6, 13.8),
+        "range": ("hob", (0, 6.0), 5.6, 8.6), "washer-dryer": ("washer", (0, 6.0), 6.3, 12.6),
+        "vanity": ("basin", (0, 6.4), 4.4, 7.6), "toilet": ("seat", (0.2, 4.6), 6.9, 7.4),
+        "water-heater": ("plate", (-2.5, 2.5), 2.5, 10.8), "furnace": ("filter", (0, 5.6), 6.0, 14.0),
+        "condenser": ("fan-ring", (0, 8.0), 8.0, 6.8), "rooftop-unit": ("hood", (0, 11.9), 7.0, 5.7),
+        "electrical-panel": ("main", (0, 5.2), 1.0, 10.3), "thermostat": ("dial", (0, 5.2), 0.95, 5.2),
+        "smoke-detector": ("sensor", (-2.6, 2.6), 2.6, 1.9), "toolbox": ("handle", (0, 7.0), 4.4, 9.0),
+    }
+    for name, (part, (x0, x1), yf, zt) in SCAN.items():
+        def fn(d, name=name, part=part, x0=x0, x1=x1, yf=yf, zt=zt):
+            d.group("objects")
+            lib[name](d)
+            target(d, "obj", part, x0, x1, yf, 0.2, zt)
+            if name == "smoke-detector":  # a ceiling detector is scanned from below: its top face
+                for k, p in (("tl", (-1.9, -1.9, 1.55)), ("tr", (1.9, -1.9, 1.55)), ("bl", (-1.9, 1.9, 1.55))):
+                    d.anchor(f"obj-q-{k}", p)
+            d.end()
+            d.layer("cone")
+            d.group("person")
+            w = max(1.9, 0.34 * max(x1 - x0, zt))
+            phone_prop(d, x0 + 0.05 * (x1 - x0), yf + 1.1 * w + 1.2, max(zt * 0.5, 1.4 * w), w=w, h=2.05 * w, t=0.15 * w)
+            d.end()
+        out[f"scan-{name}"] = (fn, 30)
+
+    props = {"record-stack": record_stack, "report": report, "calendar": calendar, "chat": chat,
+             "envelope": envelope, "sheet": sheet, "quote": quote, "invoice": invoice,
+             "server": server, "badge": badge}
+    for name, fn in props.items():
+        out[name] = (fn, 40)
+    return out

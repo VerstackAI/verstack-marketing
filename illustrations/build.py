@@ -10,6 +10,7 @@ import sys
 from iso import Drawing, rounded_rect
 from scenes_more import MORE
 import phone_site
+import scenes_motion
 
 OUT = pathlib.Path(__file__).parent / "svg"
 OUT.mkdir(exist_ok=True)
@@ -220,6 +221,8 @@ SCENES = {
     "condenser": (condenser, 36),
 }
 SCENES.update(MORE)
+# Motion scenes reuse the object drawings (rooms, a phone held up to an object, props).
+SCENES.update(scenes_motion.scenes({n: fn for n, (fn, _) in SCENES.items()}))
 SCENES.update(PRIVATE_SCENES)
 
 # Corner rounding (drawing units) and outer-contour weight per scene; the defaults suit objects.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-26, people, scans, devices: 148 new clips
+
+- New drawings in the same style: a person (scanning with a phone held up, talking into a phone, standing), a hand-held phone, five cutaway rooms (kitchen, bathroom, utility, living room, roof), fourteen objects with a phone held up to them, and ten props for the deck's story (living record, report, calendar, message, email, sheet, quote, bill, your own model, approved).
+- Redrawn because they read as primitive: toilet (tank against the wall, seat, closed lid, hinges), paint (tray with ridges and a paint well, roller, can with label and handle, brush), laptop (keys, trackpad, speakers, hinge, thin bezel, white screen), toolbox (rolling chest), thermostat (round dial on a wall plate), smoke detector (vents, sensor dome).
+- New effects in `src/fx.js`: scan cone with a sweep, captured points, mesh, voice waves, pulses, content mapped exactly onto phone and laptop screens (viewfinder, the object seen through the camera, waveform, findings, chat, calendar, dashboard, board, map, report, real app captures), compositions of several drawings, and links with a running dot.
+- 148 new clips in families named from the sales decks: Walk and talk (21), Talk to the agent (7), Phone scan (29), Scan a thing (20), Laptop (12), Connected (19), Agents act (9), Living record (4), Portfolio (3), new draw-ons (18) and tiles (3). 198 clips in all.
+- Rules: people are one figure; scans, voice and links are ink only; schematic screens only when the device is the subject; clip names use the deck's words.
+- The catalog builds each clip only when it scrolls near the screen.
+
 ## 2026-11-19, one line width everywhere
 
 - The drawing files now scale their lines with the drawing, at the clips' rule: the heaviest line is 0.3% of the drawing's longer side, the others in proportion. Before, the files used a fixed 1.25 to 2 px line, so a drawing shown small (a tile, a thumbnail) looked much thicker and darker than its clip.

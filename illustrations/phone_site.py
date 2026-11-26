@@ -62,5 +62,6 @@ def build():
     sy = sum(p[1] for p in (TL, TR, BR, BL)) / 4
     anchors = {"viewBox": [0.0, 0.0, 198.4, 130.6],
                "points": {"record": [round(cx, 1), round(cy, 1)], "screen": [round(sx, 1), round(sy, 1)],
-                          "viewfinder": [round(sx, 1), round(sy, 1)]}}
+                          "viewfinder": [round(sx, 1), round(sy, 1)],
+                          "scr-tl": list(TL), "scr-tr": list(TR), "scr-bl": list(BL), "scr-br": list(BR)}}
     return out["light"], out["dark"], anchors

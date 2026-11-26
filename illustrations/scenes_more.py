@@ -7,6 +7,10 @@ import math
 from iso import rounded_rect
 
 
+def _ell(cx, cy, rx, ry, n=48):
+    return [(cx + rx * math.cos(2 * math.pi * i / n), cy + ry * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+
 def fridge(d):
     W, D, H = 6, 6.6, 14
     d.box(0, 0, 0, W, D, H)
@@ -95,15 +99,24 @@ def vanity(d):
 
 
 def toilet(d):
-    d.box(0.2, 0, 3.4, 4.0, 1.7, 3.6)
-    d.box(0.05, -0.1, 7.0, 4.3, 1.9, 0.35)
-    d.box(0.5, 1.7, 6.1, 0.55, 0.12, 0.2)
-    ell = lambda cx, cy, rx, ry: [(cx + rx * math.cos(2 * math.pi * i / 48), cy + ry * math.sin(2 * math.pi * i / 48)) for i in range(48)]
-    d.slab(ell(2.2, 3.4, 1.05, 1.5), 0, 1.6)
-    d.slab(ell(2.2, 3.7, 1.7, 2.25), 1.6, 3.6)
-    d.poly3([(x, y, 3.6) for x, y in ell(2.2, 3.85, 1.2, 1.7)], stroke="muted")
-    d.anchor("tank", (2.2, 1.7, 5.4))
-    d.anchor("seat", (2.2, 3.7, 3.6))
+    # The tank stands against the wall behind the bowl and is drawn first, so the bowl,
+    # seat and closed lid in front of it hide its foot.
+    d.box(0.35, 0.3, 3.3, 3.9, 1.9, 4.0)
+    d.rect_on("y", 2.2, 0.55, 3.9, 4.05, 7.05, stroke="muted")
+    d.box(0.2, 0.15, 7.3, 4.2, 2.25, 0.38)
+    d.circle_on("y", (0.95, 2.2, 6.5), 0.2)
+    d.box(1.1, 2.2, 6.42, 0.85, 0.14, 0.16)
+    d.slab(_ell(2.3, 4.5, 1.3, 1.75), 0, 0.25)
+    d.slab(_ell(2.3, 4.35, 0.95, 1.4), 0.25, 1.9)
+    d.slab(_ell(2.3, 4.55, 1.85, 2.35), 1.9, 3.5)
+    d.slab(_ell(2.3, 4.62, 1.9, 2.42), 3.5, 3.74)
+    d.slab(_ell(2.3, 4.68, 1.78, 2.3), 3.74, 4.0)
+    d.poly3([(x, y, 4.0) for x, y in _ell(2.3, 4.78, 1.3, 1.75)], stroke="muted")
+    for x in (1.15, 2.95):
+        d.box(x, 2.25, 3.74, 0.55, 0.5, 0.34)
+    d.anchor("tank", (2.3, 2.2, 5.4))
+    d.anchor("lever", (1.5, 2.34, 6.5))
+    d.anchor("seat", (2.3, 4.78, 4.0))
 
 
 def electrical_panel(d):
@@ -124,24 +137,39 @@ def electrical_panel(d):
 
 
 def thermostat(d):
-    d.box(0, 0, 0, 4.4, 0.3, 4.4)
-    d.box(0.45, 0.3, 0.45, 3.5, 0.45, 3.5)
-    d.circle_on("y", (2.2, 0.75, 2.2), 1.45)
-    d.circle_on("y", (2.2, 0.75, 2.2), 1.05, stroke="muted", sw=1)
-    d.rect_on("y", 0.75, 1.6, 2.0, 2.8, 2.5, fill="accent")
-    d.anchor("dial", (2.2, 0.75, 2.2))
+    # A round smart thermostat on its wall plate, dial ring and display toward the viewer.
+    d.box(0, 0, 0, 5.2, 0.22, 5.2)
+    d.panel_on("y", 0.22, 0.35, 0.35, 4.85, 4.85, 0.5, stroke="muted")
+    d.cylinder_y(2.6, 2.6, 2.05, 0.22, 0.95)
+    d.circle_on("y", (2.6, 0.95, 2.6), 1.8, stroke="muted")
+    for i in range(24):
+        a = 2 * math.pi * i / 24
+        r0, r1 = (1.48, 1.7) if i % 6 else (1.36, 1.7)
+        d.line3((2.6 + r0 * math.cos(a), 0.95, 2.6 + r0 * math.sin(a)),
+                (2.6 + r1 * math.cos(a), 0.95, 2.6 + r1 * math.sin(a)), stroke="muted", sw=1)
+    d.circle_on("y", (2.6, 0.95, 2.6), 1.25, fill="accent")
+    d.panel_on("y", 0.95, 2.05, 2.7, 3.15, 3.25, 0.12, fill="top")
+    d.circle_on("y", (2.6, 0.95, 2.05), 0.16, fill="top")
+    d.anchor("dial", (2.6, 0.95, 2.97))
+    d.anchor("ring", (2.6 + 1.6, 0.95, 2.6))
 
 
 def smoke_detector(d):
-    d.cylinder_z(0, 0, 2.6, 0, 0.25)
-    d.cylinder_z(0, 0, 2.3, 0.25, 1.0)
-    for r in (1.8, 1.2):
-        d.circle_on("z", (0, 0, 1.0), r, stroke="muted", sw=1)
-    for a in range(0, 360, 30):
-        ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-        d.line3((1.25 * ca, 1.25 * sa, 1.0), (1.75 * ca, 1.75 * sa, 1.0), stroke="muted", sw=1)
-    d.circle_on("z", (0, 0, 1.0), 0.35, fill="accent")
-    d.anchor("sensor", (0, 0, 1.0))
+    # Ceiling detector seen from below the ceiling line: mounting ring, vented body, sensor dome.
+    d.cylinder_z(0, 0, 3.0, 0, 0.3)
+    d.cylinder_z(0, 0, 2.75, 0.3, 1.35)
+    for a in range(-40, 140, 9):
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        d.line3((2.75 * c, 2.75 * s, 0.55), (2.75 * c, 2.75 * s, 1.1), stroke="muted", sw=1)
+    d.cylinder_z(0, 0, 2.2, 1.35, 1.55)
+    d.circle_on("z", (0, 0, 1.55), 1.75, stroke="muted")
+    d.cylinder_z(0, 0, 1.05, 1.55, 1.95)
+    for r in (0.75, 0.45):
+        d.circle_on("z", (0, 0, 1.95), r, stroke="muted", sw=1)
+    d.circle_on("z", (0, 0, 1.95), 0.22, fill="accent")
+    d.circle_on("z", (1.45, 0.85, 1.55), 0.13, fill="accent")
+    d.anchor("sensor", (0, 0, 1.95))
+    d.anchor("led", (1.45, 0.85, 1.55))
 
 
 def rooftop_unit(d):
@@ -207,51 +235,114 @@ def ladder(d):
 
 
 def toolbox(d):
-    W, D, H = 7.4, 3.6, 2.8
-    d.box(0, 0, 0, W, D, H)
-    d.box(-0.1, -0.1, H, W + 0.2, D + 0.2, 0.55)
-    for x in (2.4, 4.8):
-        d.box(x, D / 2 - 0.15, H + 0.55, 0.25, 0.3, 0.8)
-    d.box(2.4, D / 2 - 0.15, H + 1.35, 2.65, 0.3, 0.25)
-    for u in (0.9, W - 1.5):
-        d.rect_on("y", D + 0.1, u, H - 0.3, u + 0.6, H + 0.35)
-    d.line3((0, D, 1.0), (W, D, 1.0), stroke="muted", sw=1)
-    d.anchor("handle", (3.7, D / 2, H + 1.6))
+    # A rolling tool chest: casters, four drawers, side handle, and a lidded top box.
+    W, D = 7.0, 4.4
+    for cx, cy in ((0.7, 0.7), (W - 0.7, 0.7), (0.7, D - 0.7), (W - 0.7, D - 0.7)):
+        d.cylinder_z(cx, cy, 0.38, 0.0, 0.7, fill="accent")
+    d.box(0, 0, 0.7, W, D, 6.0)
+    rows = ((0.95, 2.35), (2.55, 3.75), (3.95, 5.0), (5.2, 6.45))
+    for z0, z1 in rows:
+        d.rect_on("y", D, 0.3, z0, W - 0.3, z1, stroke="muted")
+        zm = z1 - 0.32
+        d.panel_on("y", D, 2.2, zm - 0.1, W - 2.2, zm + 0.1, 0.1, fill="side")
+    d.line3((W + 0.35, 0.9, 5.7), (W + 0.35, D - 0.9, 5.7), sw=1.6)
+    for y in (0.9, D - 0.9):
+        d.line3((W, y, 5.7), (W + 0.35, y, 5.7))
+    d.box(0.15, 0.15, 6.7, W - 0.3, D - 0.3, 2.3)
+    d.line3((0.15, D - 0.15, 8.2), (W - 0.15, D - 0.15, 8.2), stroke="muted")
+    d.box(W / 2 - 0.35, D - 0.18, 7.85, 0.7, 0.16, 0.5)
+    d.box(2.2, 1.95, 9.0, 0.3, 0.5, 0.9)
+    d.box(W - 2.5, 1.95, 9.0, 0.3, 0.5, 0.9)
+    d.box(2.2, 1.95, 9.9, W - 4.4, 0.5, 0.3)
+    d.anchor("handle", (W / 2, D, rows[1][1] - 0.32))
+    d.anchor("lid", (W / 2, D / 2, 9.0))
 
 
 def paint(d):
-    d.box(0, 0, 0, 5.4, 6.4, 0.5)
-    d.quad([(0.4, 0.4, 0.5), (5.0, 0.4, 0.5), (5.0, 3.8, 0.15), (0.4, 3.8, 0.15)], stroke="muted")
-    for k in range(1, 6):
-        y = 3.8 + k * 0.42
-        d.line3((0.5, y, 0.5), (4.9, y, 0.5), stroke="muted", sw=1)
-    d.cylinder_x(4.8, 1.05, 0.55, 1.0, 4.4)
-    d.line3((4.4, 4.8, 1.05), (5.1, 4.8, 1.05))
-    d.line3((5.1, 4.8, 1.05), (5.1, 6.3, 1.9))
-    d.box(4.95, 6.3, 1.7, 0.3, 2.0, 0.4)
-    d.cylinder_z(8.6, 2.4, 1.7, 0, 3.6)
-    d.circle_on("z", (8.6, 2.4, 3.6), 1.45, stroke="muted", sw=1)
-    d.anchor("roller", (2.7, 4.8, 1.6))
-    d.anchor("can", (8.6, 2.4, 3.6))
+    # Roller tray with ridges and a paint well, the roller resting in it, a brush, and the can.
+    TW, TD = 5.8, 7.4
+    d.box(0, 0, 0, TW, TD, 0.9)
+    d.panel_on("z", 0.9, 0.35, 0.35, TW - 0.35, TD - 0.35, 0.3, fill="side", stroke="muted")
+    for k in range(7):
+        y = 0.9 + k * 0.45
+        d.line3((0.6, y, 0.9), (TW - 0.6, y, 0.9), stroke="muted", sw=1)
+    d.panel_on("z", 0.9, 0.6, 4.4, TW - 0.6, TD - 0.6, 0.6, fill="accent")
+    d.cylinder_x(3.4, 1.55, 0.72, 0.8, 4.6)
+    d.line3((4.6, 3.4, 1.55), (5.25, 3.4, 1.55), sw=1.6)
+    d.line3((5.25, 3.4, 1.55), (5.25, 5.0, 2.4), sw=1.6)
+    d.capsule((5.25, 5.3, 2.55), (5.25, 8.4, 3.5), 0.3, fill="accent")
+    R = 2.1
+    d.cylinder_z(9.6, 2.6, R, 0, 4.6)
+    top = [(9.6 + R * math.cos(math.radians(a)), 2.6 + R * math.sin(math.radians(a)), 3.5) for a in range(10, 111, 3)]
+    bot = [(9.6 + R * math.cos(math.radians(a)), 2.6 + R * math.sin(math.radians(a)), 1.1) for a in range(110, 9, -3)]
+    d.poly3(top + bot, fill="right")
+    d.cylinder_z(9.6, 2.6, R + 0.08, 4.6, 4.85)
+    for r in (1.85, 1.55):
+        d.circle_on("z", (9.6, 2.6, 4.85), r, stroke="muted", sw=1)
+    arc = [(9.6 + (R + 0.1) * math.cos(math.radians(a)), 2.6, 4.1 + 2.4 * math.sin(math.radians(a))) for a in range(0, 181, 6)]
+    d.poly3(arc, close=False, sw=1.4)
+    d.capsule((9.0, 2.6, 6.5), (10.2, 2.6, 6.5), 0.22, fill="accent")
+    d.capsule((7.6, 7.6, 0.3), (10.3, 7.6, 0.3), 0.28, fill="side")
+    d.box(10.3, 7.15, 0.0, 0.85, 0.9, 0.62)
+    d.box(11.15, 7.2, 0.02, 1.15, 0.8, 0.5, fill="accent")
+    d.anchor("can", (9.6, 2.6, 4.85))
+    d.anchor("roller", (2.7, 3.4, 2.27))
+    d.anchor("brush", (11.7, 7.6, 0.52))
 
 
 def laptop(d):
-    W, D = 8, 5.6
-    d.quad([(0, 0.2, 0.3), (W, 0.2, 0.3), (W, -0.9, 5.5), (0, -0.9, 5.5)], fill="accent")
-    d.quad([(0.35, 0.12, 0.75), (W - 0.35, 0.12, 0.75), (W - 0.35, -0.82, 5.15), (0.35, -0.82, 5.15)], fill="top", stroke="muted")
-    for i, (x0, x1) in enumerate(((0.9, 4.2), (0.9, 6.6), (0.9, 6.6), (0.9, 5.4))):
-        f = 0.2 + i * 0.18
-        z = 0.75 + (5.15 - 0.75) * (1 - f)
-        y = 0.12 + (-0.82 - 0.12) * (1 - f)
-        d.line3((x0, y, z), (x1, y, z), stroke="muted" if i else "stroke", sw=1)
-    d.box(0, 0.2, 0, W, D, 0.3)
-    d.rect_on("z", 0.3, 0.7, 0.8, W - 0.7, 3.1, stroke="muted")
-    for i in range(1, 4):
-        y = 0.8 + i * 0.575
-        d.line3((0.7, y, 0.3), (W - 0.7, y, 0.3), stroke="muted", sw=1)
-    d.rect_on("z", 0.3, 2.9, 3.6, 5.1, 5.2)
-    d.anchor("screen", (4.0, -0.4, 3.4))
-    d.anchor("trackpad", (4.0, 4.4, 0.3))
+    # A detailed laptop: rounded base with keyboard, trackpad and speakers, hinge, and a lid
+    # tipped back 15 degrees with a thin bezel, camera and a white screen (its corners are anchors).
+    W, D, T = 12.0, 8.4, 0.42
+    a = math.radians(15)
+    up, back = math.cos(a), math.sin(a)
+    LH = 8.2
+    z0, y0 = T, 0.25
+    top_y, top_z = y0 - LH * back, z0 + LH * up
+    th = 0.22
+    lid = lambda x, f, off=0.0: (x, y0 - f * LH * back + off * up, z0 + f * LH * up + off * back)
+    # lid: back shell (silhouette), then the face toward the viewer
+    corners = [lid(x, f, o) for x in (0, W) for f in (0, 1) for o in (0, -th)]
+    d.outline(corners)
+    d.poly3([lid(0, 0), lid(W, 0), lid(W, 1), lid(0, 1)], fill="accent")
+    d.poly3([lid(W, 0), lid(W, 0, -th), lid(W, 1, -th), lid(W, 1)], fill="right")
+    d.poly3([lid(0, 1), lid(W, 1), lid(W, 1, -th), lid(0, 1, -th)], fill="top")
+    m, chin, brow = 0.38, 0.75, 0.45
+    tl, tr, bl = lid(m, 1 - brow / LH), lid(W - m, 1 - brow / LH), lid(m, chin / LH)
+    br = lid(W - m, chin / LH)
+    d.poly3([tl, tr, br, bl], fill="top", stroke="muted")
+    d.layer("screen")
+    d.screen("scr", tl, tr, bl)
+    cam = lid(W / 2, 1 - brow / 2 / LH)
+    d.sphere(cam, 0.07, fill="top")
+    # hinge
+    d.cylinder_x(y0 + 0.05, T + 0.05, 0.22, 1.2, W - 1.2)
+    # base
+    d.box(0, 0, 0, W, D, T)
+    d.panel_on("z", T, 0.85, 0.75, W - 0.85, 4.95, 0.25, stroke="muted")
+    rows, kw, gap = 5, 0.72, 0.1
+    for r in range(rows):
+        y = 0.95 + r * (kw + gap)
+        n = 13
+        x = 1.05
+        for k in range(n):
+            w = kw
+            if r == rows - 1 and k == 4:
+                w = kw * 5 + gap * 4
+            if r == rows - 1 and 4 < k < 9:
+                continue
+            d.panel_on("z", T, x, y, x + w, y + kw, 0.1, fill="top", stroke="muted", sw=1)
+            x += w + gap
+    d.panel_on("z", T, 3.7, 5.35, W - 3.7, 8.0, 0.3, stroke="muted")
+    for k in range(9):
+        y = 1.1 + k * 0.42
+        d.line3((0.32, y, T), (0.62, y, T), stroke="muted", sw=1)
+        d.line3((W - 0.62, y, T), (W - 0.32, y, T), stroke="muted", sw=1)
+    for y, w in ((1.6, 0.5), (2.5, 0.8), (3.8, 0.35)):  # ports on the right side
+        d.rect_on("x", W, y, 0.1, y + w, 0.3, stroke="muted", sw=1)
+    d.anchor("screen", ((tl[0] + br[0]) / 2, (tl[1] + br[1]) / 2, (tl[2] + br[2]) / 2))
+    d.anchor("trackpad", (W / 2, 6.7, T))
+    d.anchor("camera", cam)
 
 
 def building_floors(d, hi=True):

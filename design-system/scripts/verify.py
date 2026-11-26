@@ -39,6 +39,7 @@ async (restAt) => {
       const vb = svg.viewBox.baseVal, k = cw / vb.width;
       let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
       svg.querySelectorAll('polygon, polyline:not(.vs-trail), line, path, ellipse, circle:not(.vs-dot)').forEach((e) => {
+        if (e.closest('.vs-fx')) return;  // effects (scans, voice, screen content) are motion, not imagery
         const b = e.getBBox(); bx0 = Math.min(bx0, b.x); by0 = Math.min(by0, b.y); bx1 = Math.max(bx1, b.x + b.width); by1 = Math.max(by1, b.y + b.height);
       });
       add((bx0 - vb.x) * k, (by0 - vb.y) * k, (bx1 - bx0) * k, (by1 - by0) * k);
@@ -75,7 +76,7 @@ async (restAt) => {
       if (lit) n++;
       const full = [...svg.querySelectorAll('[data-lime]')].filter((p) => parseFloat(p.dataset.lime) > 0.99);
       if (full.length && !share.has(svg)) {
-        const all = [...svg.querySelectorAll('polygon, polyline:not(.vs-trail), line, path, ellipse, circle:not(.vs-dot)')].flatMap(pts);
+        const all = [...svg.querySelectorAll('polygon, polyline:not(.vs-trail), line, path, ellipse, circle:not(.vs-dot)')].filter((e) => !e.closest('.vs-fx')).flatMap(pts);
         share.set(svg, full.reduce((s, e) => s + shapeArea(e), 0) / area(hull(all)));
       }
     });

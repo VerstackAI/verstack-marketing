@@ -9,6 +9,7 @@ Flat tones only, no gradients. Tone values come from brand/tokens.json (tone-*).
 Every element carries its role (data-f for the fill, data-s for the stroke) so the motion
 code can recolour a drawing for light or dark mode.
 """
+import contextlib
 import json
 import math
 import pathlib
@@ -90,10 +91,25 @@ class Drawing:
         self.els = []
         self.xs, self.ys = [], []
         self.anchors = {}
+        self.off = (0.0, 0.0, 0.0)
 
     # --- low level -------------------------------------------------------
+    def _proj(self, p):
+        ox, oy, oz = self.off
+        return proj(p[0] + ox, p[1] + oy, p[2] + oz, self.s)
+
+    @contextlib.contextmanager
+    def at(self, ox, oy, oz=0.0):
+        """Place everything drawn inside the block at an offset: scenes reuse object drawings."""
+        old = self.off
+        self.off = (old[0] + ox, old[1] + oy, old[2] + oz)
+        try:
+            yield
+        finally:
+            self.off = old
+
     def _pt(self, p):
-        X, Y = proj(*p, self.s)
+        X, Y = self._proj(p)
         self.xs.append(X)
         self.ys.append(Y)
         return X, Y
@@ -135,7 +151,7 @@ class Drawing:
         self.els.append(f'<line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}" {self._attrs(None, stroke, sw, dash)}/>')
 
     def anchor(self, name, p):
-        self.anchors[name] = proj(*p, self.s)
+        self.anchors[name] = self._proj(p)
 
     def group(self, gid):
         """Open an SVG group (for motion: floors, parts). Close with end()."""
@@ -156,7 +172,7 @@ class Drawing:
     # --- solids ----------------------------------------------------------
     def outline(self, pts3, stroke="stroke"):
         """The heavy outer contour of a solid: the hull of its projected points, no fill."""
-        sil = hull([proj(*p, self.s) for p in pts3])
+        sil = hull([self._proj(p) for p in pts3])
         self.poly2(sil, None, stroke, self.sw * self.sil)
 
     def box(self, x, y, z, w, d, h, fill="bg", hi=False, stroke=None):
@@ -168,7 +184,7 @@ class Drawing:
         toned = fill == "bg"
         if r > 0.05 and min(w, d) >= 1.0 and not hi:
             foot = rounded_rect(x, y, x1, y1, r)
-            sil = hull([proj(*p, self.s) for p in [(a, b, z) for a, b in foot] + [(a, b, z1) for a, b in foot]])
+            sil = hull([self._proj(p) for p in [(a, b, z) for a, b in foot] + [(a, b, z1) for a, b in foot]])
             self.poly2(sil, "side" if toned else fill, None)
             if toned:
                 # the flat parts of the two faces; the rounded corners keep the side tone
@@ -191,14 +207,14 @@ class Drawing:
         st = stroke or ("hi_stroke" if hi else "stroke")
         bottom = [(x, y, z0) for x, y in foot]
         top = [(x, y, z1) for x, y in foot]
-        sil = hull([proj(*p, self.s) for p in bottom + top])
+        sil = hull([self._proj(p) for p in bottom + top])
         self.poly2(sil, "hi_l" if hi else ("side" if fill == "bg" else fill), st, self.sw * self.sil)
         self.poly3(top, "hi_top" if hi else ("top" if fill == "bg" else fill), st)
 
     def cylinder_z(self, cx, cy, r, z0, z1, fill="bg", stroke="stroke", n=72, top=True):
         """Upright cylinder."""
         circ = lambda z: [(cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n), z) for i in range(n)]
-        sil = hull([proj(*p, self.s) for p in circ(z0) + circ(z1)])
+        sil = hull([self._proj(p) for p in circ(z0) + circ(z1)])
         self.poly2(sil, "side" if fill == "bg" else fill, stroke, self.sw * self.sil)
         if top:
             self.poly3(circ(z1), "top" if fill == "bg" else fill, stroke)
@@ -206,7 +222,7 @@ class Drawing:
     def cylinder_x(self, cy, cz, r, x0, x1, fill="bg", stroke="stroke", n=72):
         """Cylinder lying along x (e.g. a battery cell)."""
         circ = lambda x: [(x, cy + r * math.cos(2 * math.pi * i / n), cz + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
-        sil = hull([proj(*p, self.s) for p in circ(x0) + circ(x1)])
+        sil = hull([self._proj(p) for p in circ(x0) + circ(x1)])
         self.poly2(sil, "side" if fill == "bg" else fill, stroke, self.sw * self.sil)
         self.poly3(circ(x1), "right" if fill == "bg" else fill, stroke)
 
@@ -233,6 +249,41 @@ class Drawing:
         else:
             pts = [(u0, v0, at), (u1, v0, at), (u1, v1, at), (u0, v1, at)]
         self.poly3(pts, fill, stroke, sw)
+
+    def cylinder_y(self, cx, cz, r, y0, y1, fill="bg", stroke="stroke", n=72):
+        """Cylinder lying along y, its round face toward the viewer (a dial on a wall)."""
+        circ = lambda y: [(cx + r * math.cos(2 * math.pi * i / n), y, cz + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+        sil = hull([self._proj(p) for p in circ(y0) + circ(y1)])
+        self.poly2(sil, "side" if fill == "bg" else fill, stroke, self.sw * self.sil)
+        self.poly3(circ(y1), "left" if fill == "bg" else fill, stroke)
+
+    def _disc2(self, c, r, n=48):
+        """A sphere of radius r projects to a circle (the projection is a scaled orthographic one)."""
+        X, Y = self._proj(c)
+        R = r * self.s * math.sqrt(1.5)
+        return [(X + R * math.cos(2 * math.pi * i / n), Y + R * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+    def sphere(self, c, r, fill="top", stroke="stroke"):
+        """A ball (a head, a hand): its outline is a circle on screen."""
+        self.poly2(self._disc2(c, r), fill, stroke, self.sw * self.sil)
+
+    def capsule(self, a, b, r, fill="side", stroke="stroke"):
+        """A rounded limb between two 3D points: the hull of the two end balls."""
+        self.poly2(hull(self._disc2(a, r) + self._disc2(b, r)), fill, stroke, self.sw * self.sil)
+
+    def panel_on(self, plane, at, u0, v0, u1, v1, r, fill=None, stroke="stroke", sw=None):
+        """Rounded rectangle on a face (a key, a screen, a badge). Planes as rect_on."""
+        pts = []
+        for x, y in rounded_rect(u0, v0, u1, v1, min(r, 0.49 * (u1 - u0), 0.49 * (v1 - v0)), n=5):
+            pts.append((at, x, y) if plane == "x" else (x, at, y) if plane == "y" else (x, y, at))
+        self.poly3(pts, fill, stroke, sw)
+
+    def screen(self, prefix, tl, tr, bl):
+        """Record a screen's corners (3D) as anchors <prefix>-tl/-tr/-bl/-br, so motion code can
+        map content onto it exactly (the projection is affine)."""
+        br = tuple(tr[i] + bl[i] - tl[i] for i in range(3))
+        for k, p in (("tl", tl), ("tr", tr), ("bl", bl), ("br", br)):
+            self.anchor(f"{prefix}-{k}", p)
 
     # --- output ----------------------------------------------------------
     def svg(self, pad=24, width=None):

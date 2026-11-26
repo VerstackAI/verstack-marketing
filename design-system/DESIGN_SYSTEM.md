@@ -63,7 +63,7 @@ Inter throughout marketing frames. IBM Plex Sans appears only inside app UI, bec
 
 ## Drawings
 
-Isometric, faces filled with the surface they sit on, built by `illustrations/build.py` so every line matches. 21 public drawings, dark and light. One Lime Part per drawing that has a subject: a small piece, at most 20% of the drawing (a display, a burner ring, a dispenser, a filter slot).
+Isometric, faces filled with the surface they sit on, built by `illustrations/build.py` so every line matches. 21 object drawings plus the motion scenes (a person in three poses, five rooms, fourteen phone-and-object scans, ten props), dark and light. One Lime Part per drawing that has a subject: a small piece, at most 20% of the drawing (a display, a burner ring, a dispenser, a filter slot).
 
 - **Line weight** follows the isometric phone on verstack.ai (0.5 contour, 0.3 inside on a 198-unit drawing): proportional to the drawing's size on screen, with each solid's outer contour about 1.6 times the weight of the lines inside it. In clips the weight is set from the drawing's size: 0.3% of its longer side, 1.7 to 2.8 px at 1080p. The drawing files (`illustrations/svg/`) scale their lines the same way, with the heaviest line at 0.3% of the drawing's longer side, so a still or a tile shows the same line as the clip at any size.
 - **Tones**: faces are filled with flat tones like the phone on verstack.ai, by which way they face: top (`tone-top`, lightest), turned left (`tone-left`), turned right (`tone-right`, darker), curved sides (`tone-side`), and a dark `tone-accent` for glass and displays (oven window, washer glass, laptop bezel, thermostat display, fridge dispenser, dishwasher display, smoke detector sensor). Light and dark mode each have their own values. No gradients, no shading beyond the face tones.
@@ -87,7 +87,7 @@ Design-canvas screens show designs; some features are not live. Check status bef
 
 ## Motion
 
-The library is 50 clips in seven families: Draw (20), Explode (3), Zoom (4), Trace (3), Swap (6), Tiles (6) and App (8). Each is a short definition in `src/clips.js` built from the components in `src/components.js` and the moves in `src/engine.js`.
+The library is 198 clips. Part one (`src/clips.js`): Draw, Explode, Zoom, Trace, Swap, Tiles and App. Part two (`src/clips2.js`), named from the sales decks: Walk and talk (a person scans a room), Talk to the agent, Phone scan (what the website phone's screen shows), Scan a thing (a phone held up to one object), Laptop, Connected, Agents act, Living record, Portfolio, and draw-ons of the new drawings. Each clip is a short definition built from the components in `src/components.js`, the moves in `src/engine.js` and the effects in `src/fx.js` (scan cone, points, mesh, voice waves, screens, links).
 
 - Moves: Draw, Highlight, Explode, Assemble, Zoom, Trace, Swap, Rise, Push, Ring In. Ease `cubic-bezier(0.2, 0, 0, 1)`; no bounce.
 - Timing: a drawing draws on in 0.8–2.2 s depending on how many outlines it has; the lime part fills in 0.48 s; app UI rises 40 px in 0.7 s; every clip holds its last frame about 1.5 s.
