@@ -190,6 +190,7 @@ def upper(d, x, w, z=11.6, h=4.2, depth=3.4):
 
 def target(d, name, part_anchor, x0, x1, yf, z0, z1):
     """Name an object in a scene: its lime part and a face on it (scans use its obj-<name> group)."""
+    d.scan_targets.add(f"obj-{name}")
     if part_anchor in d.anchors:
         d.anchors[f"{name}-part"] = d.anchors[part_anchor]
     d.anchor(f"{name}-q-tl", (x0, yf, z1))

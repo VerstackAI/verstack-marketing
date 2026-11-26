@@ -171,6 +171,8 @@ def water_heater(d):
     # tank with a rounded shoulder up to a flat cap
     circ = lambda r, z: [(r * math.cos(2 * math.pi * i / 72), r * math.sin(2 * math.pi * i / 72), z) for i in range(72)]
     d.poly2(hull([d._proj(p) for p in circ(R, 0.42) + circ(R, Z) + circ(R - 0.32, Z + 0.34)]), "side", "stroke", d.sw * d.sil)
+    d.solid([(x, y) for x, y, _ in circ(R, 0)][::2], 0.42, Z)
+    d.solid([(x, y) for x, y, _ in circ(R - 0.16, 0)][::2], Z, Z + 0.34)
     d.poly2(hull([d._proj(p) for p in circ(R, Z) + circ(R - 0.32, Z + 0.34)]), "top", "stroke")
     d.poly3(circ(R - 0.32, Z + 0.34), "top")
     for z in (1.15, Z - 0.75):
@@ -264,6 +266,10 @@ for name, (fn, scale) in SCENES.items():
             x0, y0, w, h = box
             entry = {"viewBox": [round(x0, 1), round(y0, 1), round(w, 1), round(h, 1)],
                      "points": {k: [round(v[0], 1), round(v[1], 1)] for k, v in d.anchors.items()}}
+            # A scan's lit band, sliced by height from the real 3D solids (see Drawing.scan_slices).
+            scans = {g: d.scan_slices(g) for g in sorted(d.scan_targets)}
+            if any(any(v) for v in scans.values()):
+                entry["scans"] = scans
             (private_anchors if private else anchors)[name] = entry
 # The phone is the website's own isometric phone (see phone_site.py), not drawn here.
 light, dark, anchors["phone"] = phone_site.build()

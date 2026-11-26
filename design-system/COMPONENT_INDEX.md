@@ -49,7 +49,7 @@ Use these names exactly in briefs, reviews and changelog entries. Every motion c
 
 | Canonical name | Code | Meaning |
 |---|---|---|
-| Scan | `VS.fx.Scan(d, "cam", "#obj-<name>", { up })` | A lime gradient beam from the phone's camera to the object's whole outline, and a lime gradient band sweeping over the object (down, or up with `up`), masked to its exact shape; nearer solids hide it. Lives in the drawing's cone layer, under the person. Each placed object is its own group, `obj-<name>` (`obj-obj` in the scan-a-thing drawings) |
+| Scan | `VS.fx.Scan(d, "cam", "#obj-<name>", { up })` | A scan line that follows the object's geometry: the build slices the object's 3D solids by height (`Drawing.scan_slices` in `iso.py`, shipped as `drawings[name].scans`), and the line runs down (or up with `up`) through the slices with a fading trail, a lime gradient beam fanning from the phone's camera to it. Nearer solids hide it. Primitives record their solids; call `d.solid(plan, z0, z1)` for a solid drawn by hand. Lives in the drawing's cone layer, under the person. Each placed object is its own group, `obj-<name>` (`obj-obj` in the scan-a-thing drawings) |
 | Screen Sweep | `VS.fx.ScreenSweep(screen, { up })` | The same lime band on a screen's content (the viewfinder) |
 | Voice Waves | `VS.fx.Waves(d, "mouth")` | Arcs leaving the mouth or phone while a person talks |
 | Pulse | `VS.fx.Pulse(d, anchor)` | Rings expanding from a point (a ping, an alert) |

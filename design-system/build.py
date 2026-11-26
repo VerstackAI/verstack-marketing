@@ -52,6 +52,8 @@ def assets():
     for name, a in anchors.items():
         svg = (ROOT / "illustrations" / "svg" / f"{name}-light.svg").read_text().strip()
         drawings[name] = {"svg": svg, "viewBox": a["viewBox"], "points": a["points"]}
+        if "scans" in a:
+            drawings[name]["scans"] = a["scans"]
     pui = json.loads((ROOT / "product-ui" / "anchors.json").read_text())
     # Pixel sizes of every captured image, so components can lay parts out before they load.
     from PIL import Image

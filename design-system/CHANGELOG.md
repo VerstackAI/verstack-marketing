@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-26, scans follow the geometry
+
+- The scan line now follows each object's 3D shape instead of a flat bar: the build slices the object's real solids by height, so the line runs as a chevron across a box's two front faces and an arc round a cylinder, and nearer parts hide it. A beam fans from the phone to the current line; a fading trail leaves the whole object tinted.
+- `iso.py` records every box, slab, cylinder and upright prism drawn inside an `obj-<name>` group (`d.solid` for hand-drawn solids) and exports 64 slices per scan target in `anchors.json`; `design-system/build.py` ships them in `assets.js`.
+
 ## 2026-11-26, one shape per part, gradient scans
 
 - People redrawn: each part is one shape with one outline (a whole sleeve, the trousers, head with neck and ears), shoes drawn under the trouser hems, hair with a hairline, a gap between the legs, elbows at chest height.

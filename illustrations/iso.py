@@ -95,6 +95,11 @@ class Drawing:
         self.xs, self.ys = [], []
         self.anchors = {}
         self.off = (0.0, 0.0, 0.0)
+        # Solids drawn inside an obj-<name> group, in 3D, so a scan can slice the real geometry
+        # (see scan_slices); and the open groups, innermost last.
+        self.solids = []
+        self.gstack = []
+        self.scan_targets = set()
 
     # --- low level -------------------------------------------------------
     def _proj(self, p):
@@ -159,9 +164,82 @@ class Drawing:
     def group(self, gid):
         """Open an SVG group (for motion: floors, parts). Close with end()."""
         self.els.append(f'<g id="{gid}">')
+        self.gstack.append(gid)
 
     def end(self):
         self.els.append("</g>")
+        if self.gstack:
+            self.gstack.pop()
+
+    # --- 3D record for scans -------------------------------------------------
+    def solid(self, plan, z0, z1, convex=True):
+        """Record a vertical solid: a footprint (x, y points) from height z0 to z1, in the
+        innermost obj-<name> group. Drawing primitives call this; call it directly for a solid
+        drawn by hand (a hull of outlines). Lying cylinders are recorded as stacked slabs."""
+        group = next((g for g in reversed(self.gstack) if g.startswith("obj-")), None)
+        if group is None or z1 - z0 < 0.02:
+            return
+        ox, oy, oz = self.off
+        self.solids.append((group, [(x + ox, y + oy) for x, y in plan], z0 + oz, z1 + oz, convex))
+
+    def _lying(self, axis, c_other, cz, r, a0, a1, k=8):
+        for j in range(k):
+            za, zb = cz - r + 2 * r * j / k, cz - r + 2 * r * (j + 1) / k
+            zm = (za + zb) / 2
+            w = r * math.sqrt(max(0.0, 1 - ((zm - cz) / r) ** 2))
+            if axis == "x":
+                self.solid([(a0, c_other - w), (a1, c_other - w), (a1, c_other + w), (a0, c_other + w)], za, zb)
+            else:
+                self.solid([(c_other - w, a0), (c_other + w, a0), (c_other + w, a1), (c_other - w, a1)], za, zb)
+
+    def scan_slices(self, group, n=64):
+        """A scan's lit band, sliced by height: n screen-space outlines, bottom first. Slice k is
+        where a horizontal plane between two heights meets each solid's visible surface (a
+        chevron on a box's two front faces, an arc on a cylinder), less what nearer solids of
+        the same object hide."""
+        S = [q for q in self.solids if q[0] == group]
+        if not S:
+            return []
+        zmin, zmax = min(q[2] for q in S), max(q[3] for q in S)
+
+        def sil(q, za, zb):
+            _, plan, _, _, convex = q
+            a = [proj(x, y, za, self.s) for x, y in plan]
+            b = [proj(x, y, zb, self.s) for x, y in plan]
+            if convex:
+                return Polygon(hull(a + b)).buffer(0)
+            m = len(plan)
+            walls = [[a[i], a[(i + 1) % m], b[(i + 1) % m], b[i]] for i in range(m)]
+            return unary_union([Polygon(w).buffer(0) for w in [a, b] + walls])
+
+        nearer = [Polygon()] * (len(S) + 1)
+        for i in range(len(S) - 1, -1, -1):
+            nearer[i] = nearer[i + 1].union(sil(S[i], S[i][2], S[i][3]))
+        out = []
+        for k in range(n):
+            a, b = zmin + (zmax - zmin) * k / n, zmin + (zmax - zmin) * (k + 1) / n
+            parts = []
+            for i, q in enumerate(S):
+                za, zb = max(a, q[2]), min(b, q[3])
+                if zb - za < 1e-6:
+                    continue
+                piece = sil(q, za, zb)
+                if zb < q[3] - 1e-6:
+                    piece = piece.difference(sil(q, zb, q[3]))
+                piece = piece.difference(nearer[i + 1])
+                if not piece.is_empty:
+                    parts.append(piece)
+            u = unary_union(parts) if parts else Polygon()
+            polys = [u] if u.geom_type == "Polygon" else [g for g in getattr(u, "geoms", []) if g.geom_type == "Polygon"]
+            dd = ""
+            for g in polys:
+                if g.is_empty or g.area < 0.5:
+                    continue
+                for ring in [g.exterior] + list(g.interiors):
+                    c = list(ring.coords)[:-1]
+                    dd += "M" + "L".join(f"{x:.1f},{y:.1f}" for x, y in c) + "Z"
+            out.append(dd)
+        return out
 
     def layer(self, name):
         """An empty, named group at this point in the drawing order. Motion code puts things
@@ -182,6 +260,7 @@ class Drawing:
         """Axis-aligned box; draws the two front faces and the top, then its outer contour.
         With Drawing(round=r) a box at least 1 unit across gets rounded vertical edges."""
         x1, y1, z1 = x + w, y + d, z + h
+        self.solid([(x, y), (x1, y), (x1, y1), (x, y1)], z, z1)
         st = stroke or ("hi_stroke" if hi else "stroke")
         r = min(self.round, 0.18 * min(w, d))
         toned = fill == "bg"
@@ -208,6 +287,7 @@ class Drawing:
     def slab(self, foot, z0, z1, fill="bg", hi=False, stroke=None):
         """Convex prism from a footprint: silhouette, then the top outline."""
         st = stroke or ("hi_stroke" if hi else "stroke")
+        self.solid(foot, z0, z1)
         bottom = [(x, y, z0) for x, y in foot]
         top = [(x, y, z1) for x, y in foot]
         sil = hull([self._proj(p) for p in bottom + top])
@@ -216,6 +296,7 @@ class Drawing:
 
     def cylinder_z(self, cx, cy, r, z0, z1, fill="bg", stroke="stroke", n=72, top=True):
         """Upright cylinder."""
+        self.solid([(cx + r * math.cos(2 * math.pi * i / 32), cy + r * math.sin(2 * math.pi * i / 32)) for i in range(32)], z0, z1)
         circ = lambda z: [(cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n), z) for i in range(n)]
         sil = hull([self._proj(p) for p in circ(z0) + circ(z1)])
         self.poly2(sil, "side" if fill == "bg" else fill, stroke, self.sw * self.sil)
@@ -224,6 +305,7 @@ class Drawing:
 
     def cylinder_x(self, cy, cz, r, x0, x1, fill="bg", stroke="stroke", n=72):
         """Cylinder lying along x (e.g. a battery cell)."""
+        self._lying("x", cy, cz, r, x0, x1)
         circ = lambda x: [(x, cy + r * math.cos(2 * math.pi * i / n), cz + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
         sil = hull([self._proj(p) for p in circ(x0) + circ(x1)])
         self.poly2(sil, "side" if fill == "bg" else fill, stroke, self.sw * self.sil)
@@ -255,6 +337,7 @@ class Drawing:
 
     def cylinder_y(self, cx, cz, r, y0, y1, fill="bg", stroke="stroke", n=72):
         """Cylinder lying along y, its round face toward the viewer (a dial on a wall)."""
+        self._lying("y", cx, cz, r, y0, y1)
         circ = lambda y: [(cx + r * math.cos(2 * math.pi * i / n), y, cz + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
         sil = hull([self._proj(p) for p in circ(y0) + circ(y1)])
         self.poly2(sil, "side" if fill == "bg" else fill, stroke, self.sw * self.sil)
@@ -306,6 +389,9 @@ class Drawing:
         its silhouette (the union of both faces and every side wall) in one outline, then the
         cap face (the one at face + vec, toward the viewer)."""
         top = [tuple(p[i] + vec[i] for i in range(3)) for p in face]
+        if abs(vec[0]) < 1e-9 and abs(vec[1]) < 1e-9 and len({round(p[2], 6) for p in face}) == 1:
+            z0 = face[0][2]
+            self.solid([(p[0], p[1]) for p in face], min(z0, z0 + vec[2]), max(z0, z0 + vec[2]), convex=False)
         walls = [[self._proj(face[i]), self._proj(face[(i + 1) % len(face)]), self._proj(top[(i + 1) % len(face)]), self._proj(top[i])] for i in range(len(face))]
         self.blob([[self._proj(p) for p in face], [self._proj(p) for p in top]] + walls, side, stroke)
         self.poly3(top, cap, stroke, extra=extra)

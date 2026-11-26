@@ -84,10 +84,19 @@ window.VS = window.VS || {};
     done.style.opacity = 0.17 * open;
   }
 
-  /** A scan of one whole object: a lime gradient beam from the phone's camera to the object's
-      full outline, then a lime band sweeping over the object, masked to its exact shape (nearer
-      solids still hide it), leaving the whole shape lightly tinted. target: a CSS selector for
-      the object's group in the drawing. at(t, t0, t1): opens at t0, sweeps, fades out by t1. */
+  /** How lit a scan slice is, by its distance (in slices) behind the moving scan line: a bright
+      line, a trail fading to a light tint, and the tint on everything already scanned. */
+  const sliceLevel = (dd, trail) => (dd < -1 ? 0 : dd < 0 ? 0.85 * (dd + 1) : dd < trail ? 0.85 - 0.68 * (dd / trail) : 0.17);
+  const pathPts = (dd) => (dd.match(/-?[\d.]+,-?[\d.]+/g) || []).map((q) => q.split(",").map(Number));
+
+  /** A scan of one whole object that follows its geometry. The build slices the object's real
+      3D solids by height (assets: drawings[name].scans[group]): slice k is where a horizontal
+      plane meets each solid's visible surface, a chevron across a box's two front faces, an arc
+      round a cylinder, less what nearer parts hide. The scan line runs down (or up) through the
+      slices with a fading trail, a lime gradient beam fans from the phone's camera to the line,
+      and the whole object is left lightly tinted. Nearer objects in a room still hide it.
+      target: a CSS selector for the object's group. at(t, t0, t1): opens at t0, sweeps, fades out
+      by t1. A drawing without slices gets a flat band masked to the object's outline. */
   function Scan(d, cam, target, { layer = "cone", up = false, beam = true } = {}) {
     const root = d.svg.querySelector(target);
     const shapes = [...root.querySelectorAll(SHAPES)], pts = shapes.flatMap(outlinePts);
@@ -95,22 +104,66 @@ window.VS = window.VS || {};
     const pad = 4;
     const box = { x0: Math.min(...xs) - pad, x1: Math.max(...xs) + pad, y0: Math.min(...ys) - pad, y1: Math.max(...ys) + pad };
     const g = fx("g", {}, host(d, layer)), defs = fx("defs", {}, g), hide = nearer(d, root);
-    // the object's own shape, less whatever stands in front of it
+    // the object's own outline, less whatever stands in front of it in the room
     const shapeMask = `vsmask${++uid}`;
     const m = fx("mask", { id: shapeMask, maskUnits: "userSpaceOnUse", x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }, defs);
     shapes.forEach((el) => bare(el, "#fff", m));
     hide.forEach((el) => bare(el, "#000", m));
-    let beamEl = null;
+    const c = d.anchor(cam);
+    let beamEl = null, lg = null;
     if (beam) {
-      const c = d.anchor(cam), mid = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
-      const gid = `vsbeam${++uid}`, lg = fx("linearGradient", { id: gid, gradientUnits: "userSpaceOnUse", x1: c[0], y1: c[1], x2: mid[0], y2: mid[1] }, defs);
-      [[0, 0.5], [0.55, 0.2], [1, 0.07]].forEach(([o, a]) => fx("stop", { offset: o, "stop-color": LIME, "stop-opacity": a }, lg));
+      const gid = `vsbeam${++uid}`;
+      lg = fx("linearGradient", { id: gid, gradientUnits: "userSpaceOnUse", x1: c[0], y1: c[1], x2: c[0], y2: c[1] }, defs);
+      [[0, 0.5], [0.6, 0.2], [1, 0.1]].forEach(([o, a]) => fx("stop", { offset: o, "stop-color": LIME, "stop-opacity": a }, lg));
       const beamMask = `vsmask${++uid}`, bm = fx("mask", { id: beamMask, maskUnits: "userSpaceOnUse", x: -1e5, y: -1e5, width: 2e5, height: 2e5 }, defs);
       fx("rect", { x: -1e5, y: -1e5, width: 2e5, height: 2e5, fill: "#fff" }, bm);
       hide.forEach((el) => bare(el, "#000", bm));
-      beamEl = fx("polygon", { points: hull([c, ...pts]).map((q) => q.join(",")).join(" "), fill: `url(#${gid})`, mask: `url(#${beamMask})` }, g);
+      beamEl = fx("polygon", { fill: `url(#${gid})`, mask: `url(#${beamMask})` }, g);
     }
     const sweep = fx("g", { mask: `url(#${shapeMask})` }, g);
+    const sliced = ((VS.assets.drawings[d.name] || {}).scans || {})[target.replace(/^#/, "")];
+
+    if (sliced && sliced.some(Boolean)) {
+      const N = sliced.length, trail = Math.max(4, Math.round(0.28 * N));
+      // WHY: neighbouring slices share edges; anti-aliasing would leave light seams between them,
+      // so slices draw crisp and a slight blur (inside the object's crisp outline mask) smooths
+      // the steps of the trail.
+      const blur = `vsblur${++uid}`;
+      fx("feGaussianBlur", { stdDeviation: (1.6 * d.card.u) / d.kk }, fx("filter", { id: blur, x: "-5%", y: "-5%", width: "110%", height: "110%" }, defs));
+      const lit = fx("g", { filter: `url(#${blur})` }, sweep);
+      const els = sliced.map((dd) => (dd ? fx("path", { d: dd, fill: LIME, "fill-rule": "evenodd", "shape-rendering": "crispEdges" }, lit) : null));
+      // the beam fans from the camera to each slice's outline
+      const fans = sliced.map((dd) => {
+        const q = pathPts(dd);
+        if (!q.length) return null;
+        const mid = q.reduce((s2, p) => [s2[0] + p[0] / q.length, s2[1] + p[1] / q.length], [0, 0]);
+        return { points: hull([c, ...q]).map((p) => p.join(",")).join(" "), mid };
+      });
+      return {
+        g, box, at(t, t0, t1) {
+          const open = ease(prog(t, t0, 0.4)) * (1 - ease(prog(t, t1, 0.45)));
+          const s = prog(t, t0 + 0.3, Math.max(0.3, t1 - t0 - 0.55)), run = N + trail + 1;
+          const lead = up ? -1 + s * run : N + 1 - s * run;
+          els.forEach((el, i) => { if (el) el.style.opacity = open * sliceLevel(up ? lead - (i + 1) : i - lead, trail); });
+          if (!beamEl) return;
+          let k = Math.floor(up ? lead - 0.5 : lead);
+          k = Math.max(0, Math.min(N - 1, k));
+          for (let j = 0; j < N && !fans[k]; j++) k = Math.max(0, Math.min(N - 1, up ? k - 1 : k + 1));
+          const f = fans[k], live = s > 0 && s < 1 && lead > -1 && lead < N + 1;
+          if (!f) { beamEl.style.opacity = 0; return; }
+          beamEl.setAttribute("points", f.points);
+          lg.setAttribute("x2", f.mid[0]); lg.setAttribute("y2", f.mid[1]);
+          beamEl.style.opacity = live ? open : 0;
+        },
+      };
+    }
+
+    // fallback: a flat band masked to the outline
+    if (beamEl) {
+      const mid = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
+      beamEl.setAttribute("points", hull([c, ...pts]).map((q) => q.join(",")).join(" "));
+      lg.setAttribute("x2", mid[0]); lg.setAttribute("y2", mid[1]);
+    }
     const bandH = 0.32 * (box.y1 - box.y0);
     const done = fx("rect", { x: box.x0, width: box.x1 - box.x0, height: 0, fill: LIME }, sweep);
     const band = fx("rect", { x: box.x0, width: box.x1 - box.x0, height: bandH, fill: `url(#${bandGradient(defs, up)})` }, sweep);
