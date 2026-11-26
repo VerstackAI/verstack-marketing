@@ -66,8 +66,8 @@ def washer_dryer(d):
 
 def furnace(d):
     W, D, H = 5.6, 6.0, 11.5
-    d.cylinder_z(1.4, 1.6, 0.8, H, H + 2.6)
     d.box(0, 0, 0, W, D, H)
+    d.cylinder_z(1.4, 1.6, 0.8, H, H + 2.6)  # vent on top, drawn after the body
     d.rect_on("y", D, 0.2, 6.2, W - 0.2, H - 0.25)
     for i in range(9):
         z = 6.8 + i * 0.45
@@ -109,11 +109,11 @@ def toilet(d):
     d.slab(_ell(2.3, 4.5, 1.3, 1.75), 0, 0.25)
     d.slab(_ell(2.3, 4.35, 0.95, 1.4), 0.25, 1.9)
     d.slab(_ell(2.3, 4.55, 1.85, 2.35), 1.9, 3.5)
+    for x in (1.55, 2.75):
+        d.box(x, 2.3, 3.5, 0.3, 0.42, 0.3)
     d.slab(_ell(2.3, 4.62, 1.9, 2.42), 3.5, 3.74)
     d.slab(_ell(2.3, 4.68, 1.78, 2.3), 3.74, 4.0)
     d.poly3([(x, y, 4.0) for x, y in _ell(2.3, 4.78, 1.3, 1.75)], stroke="muted")
-    for x in (1.15, 2.95):
-        d.box(x, 2.25, 3.74, 0.55, 0.5, 0.34)
     d.anchor("tank", (2.3, 2.2, 5.4))
     d.anchor("lever", (1.5, 2.34, 6.5))
     d.anchor("seat", (2.3, 4.78, 4.0))
@@ -121,9 +121,9 @@ def toilet(d):
 
 def electrical_panel(d):
     W, D, H = 5.2, 1.0, 8.6
-    for x in (1.2, 2.6, 4.0):
-        d.cylinder_z(x, 0.5, 0.28, H, H + 1.8)
     d.box(0, 0, 0, W, D, H)
+    for x in (1.2, 2.6, 4.0):  # conduits rise from the top, so they draw after the box
+        d.cylinder_z(x, 0.5, 0.28, H, H + 1.8)
     d.rect_on("y", D, 0.25, 0.25, W - 0.25, H - 0.25)
     d.rect_on("y", D, 1.7, 6.9, 3.5, 7.9)
     d.line3((2.6, D, 7.15), (2.6, D, 7.65))
@@ -301,22 +301,6 @@ def laptop(d):
     top_y, top_z = y0 - LH * back, z0 + LH * up
     th = 0.22
     lid = lambda x, f, off=0.0: (x, y0 - f * LH * back + off * up, z0 + f * LH * up + off * back)
-    # lid: back shell (silhouette), then the face toward the viewer
-    corners = [lid(x, f, o) for x in (0, W) for f in (0, 1) for o in (0, -th)]
-    d.outline(corners)
-    d.poly3([lid(0, 0), lid(W, 0), lid(W, 1), lid(0, 1)], fill="accent")
-    d.poly3([lid(W, 0), lid(W, 0, -th), lid(W, 1, -th), lid(W, 1)], fill="right")
-    d.poly3([lid(0, 1), lid(W, 1), lid(W, 1, -th), lid(0, 1, -th)], fill="top")
-    m, chin, brow = 0.38, 0.75, 0.45
-    tl, tr, bl = lid(m, 1 - brow / LH), lid(W - m, 1 - brow / LH), lid(m, chin / LH)
-    br = lid(W - m, chin / LH)
-    d.poly3([tl, tr, br, bl], fill="top", stroke="muted", extra=' data-screen="1"')
-    d.layer("screen")
-    d.screen("scr", tl, tr, bl)
-    cam = lid(W / 2, 1 - brow / 2 / LH)
-    d.sphere(cam, 0.07, fill="top")
-    # hinge
-    d.cylinder_x(y0 + 0.05, T + 0.05, 0.22, 1.2, W - 1.2)
     # base
     d.box(0, 0, 0, W, D, T)
     d.panel_on("z", T, 0.85, 0.75, W - 0.85, 4.95, 0.25, stroke="muted")
@@ -340,6 +324,22 @@ def laptop(d):
         d.line3((W - 0.62, y, T), (W - 0.32, y, T), stroke="muted", sw=1)
     for y, w in ((1.6, 0.5), (2.5, 0.8), (3.8, 0.35)):  # ports on the right side
         d.rect_on("x", W, y, 0.1, y + w, 0.3, stroke="muted", sw=1)
+    # lid: back shell (silhouette), then the face toward the viewer
+    corners = [lid(x, f, o) for x in (0, W) for f in (0, 1) for o in (0, -th)]
+    d.outline(corners)
+    d.poly3([lid(0, 0), lid(W, 0), lid(W, 1), lid(0, 1)], fill="accent")
+    d.poly3([lid(W, 0), lid(W, 0, -th), lid(W, 1, -th), lid(W, 1)], fill="right")
+    d.poly3([lid(0, 1), lid(W, 1), lid(W, 1, -th), lid(0, 1, -th)], fill="top")
+    m, chin, brow = 0.38, 0.75, 0.45
+    tl, tr, bl = lid(m, 1 - brow / LH), lid(W - m, 1 - brow / LH), lid(m, chin / LH)
+    br = lid(W - m, chin / LH)
+    d.poly3([tl, tr, br, bl], fill="top", stroke="muted", extra=' data-screen="1"')
+    d.layer("screen")
+    d.screen("scr", tl, tr, bl)
+    cam = lid(W / 2, 1 - brow / 2 / LH)
+    d.sphere(cam, 0.07, fill="top")
+    # hinge and lid stand on the base, so they draw after it
+    d.cylinder_x(y0 + 0.05, T + 0.05, 0.22, 1.2, W - 1.2)
     d.anchor("screen", ((tl[0] + br[0]) / 2, (tl[1] + br[1]) / 2, (tl[2] + br[2]) / 2))
     d.anchor("trackpad", (W / 2, 6.7, T))
     d.anchor("camera", cam)

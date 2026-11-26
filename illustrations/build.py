@@ -101,9 +101,9 @@ def unit_plan(d, hi=True):
         d.circle_on("z", (0.5, cy, 0.9), 0.22)
     d.box(2.2, 2.3, 0, 1.7, 1.0, 0.85)
     # living room: rug, sofa, coffee table
+    d.box(6.2, 0.25, 0, 0.25, 0.95, 0.62)
     d.box(6.45, 0.25, 0, 3.1, 0.95, 0.42)
     d.box(6.45, 0.25, 0.42, 3.1, 0.28, 0.38)
-    d.box(6.2, 0.25, 0, 0.25, 0.95, 0.62)
     d.box(9.55, 0.25, 0, 0.25, 0.95, 0.62)
     d.box(7.3, 2.1, 0, 1.5, 0.85, 0.32)
     # wall between the day rooms and the night rooms
@@ -188,9 +188,9 @@ def water_heater(d):
     door += [(R * math.cos(math.radians(a)), R * math.sin(math.radians(a)), 0.75) for a in range(40, 3, -3)]
     d.poly3(door, "top")
     # gas control valve on the +x face: a box with its knob, the supply pipe running down to the pan
+    d.cylinder_z(R + 0.3, -0.38, 0.13, 0.42, 2.0)
     d.box(R - 0.25, -0.55, 2.0, 0.85, 1.1, 1.0)
     d.circle_on("x", (R + 0.6, 0.0, 2.55), 0.26, fill="top")
-    d.cylinder_z(R + 0.3, -0.38, 0.13, 0.42, 2.0)
     # temperature and pressure relief valve near the top of the +y side, its discharge pipe down
     d.cylinder_z(0.0, R + 0.38, 0.14, 0.9, Z - 0.9)
     d.box(-0.28, R - 0.2, Z - 1.45, 0.56, 0.75, 0.6)
@@ -251,6 +251,7 @@ ROUND = {"building": 0, "building-floors": 0, "unit-plan": 0, "ladder": 0, "pain
 SIL = {"building": 1.5, "building-floors": 1.5, "unit-plan": 1.3}
 
 anchors, private_anchors = {}, {}
+order_faults = []
 for name, (fn, scale) in SCENES.items():
     private = name in PRIVATE_SCENES
     if private and not PRIVATE:
@@ -263,6 +264,8 @@ for name, (fn, scale) in SCENES.items():
         svg, box = d.svg(pad=28)
         (out / f"{name}-{theme}.svg").write_text(svg)
         if theme == "dark":
+            # Draw-order check: a part drawn after one it lies behind paints over it.
+            order_faults += [(name, q) for q in d.order_faults()]
             x0, y0, w, h = box
             entry = {"viewBox": [round(x0, 1), round(y0, 1), round(w, 1), round(h, 1)],
                      "points": {k: [round(v[0], 1), round(v[1], 1)] for k, v in d.anchors.items()}}
@@ -279,3 +282,8 @@ light, dark, anchors["phone"] = phone_site.build()
 if PRIVATE:
     (PRIVATE / "anchors.json").write_text(json.dumps(private_anchors, indent=1))
 print("built", [n for n in SCENES if PRIVATE or n not in PRIVATE_SCENES])
+if order_faults:
+    bb = lambda q: f"x {min(x for x, _ in q[1]):.2f}..{max(x for x, _ in q[1]):.2f}, y {min(y for _, y in q[1]):.2f}..{max(y for _, y in q[1]):.2f}, z {q[2]:.2f}..{q[3]:.2f}"
+    for name, (a, b, ov) in order_faults:
+        print(f"ORDER FAULT {name}: the part at ({bb(b)}) is drawn after the part at ({bb(a)}) but lies behind it")
+    sys.exit(1)

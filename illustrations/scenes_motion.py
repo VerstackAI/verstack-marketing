@@ -56,13 +56,35 @@ def _ring(d, x, y, rx, ry, z, n=32):
     return [d._proj((x + rx * math.cos(2 * math.pi * i / n), y + ry * math.sin(2 * math.pi * i / n), z)) for i in range(n)]
 
 
-def _hand(d, c, r=0.34):
-    d.blob([d.disc2(c, r)], SKIN)
+def _outlined(d, shape, fill, keep_out=None):
+    """Fill a shape, then outline it, leaving out the part of the outline inside keep_out (where
+    an arm grows out of the shoulder, so no seam crosses it)."""
+    polys = [shape] if shape.geom_type == "Polygon" else list(shape.geoms)
+    for g in polys:
+        d.poly2(list(g.exterior.coords)[:-1], fill, None)
+    line = shape.boundary if keep_out is None else shape.boundary.difference(keep_out)
+    parts = [line] if line.geom_type == "LineString" else list(getattr(line, "geoms", []))
+    for ln in parts:
+        if ln.length > 0.5:
+            d.poly2(list(ln.coords), None, "stroke", d.sw * d.sil, close=False)
 
 
-def _arm(d, shoulder, elbow, wrist):
-    """A whole sleeve, shoulder to wrist, as one shape."""
-    d.blob([d.capsule2(shoulder, elbow, 0.45, 0.4), d.capsule2(elbow, wrist, 0.4, 0.33)], CLOTH)
+def _arm(d, shoulder, elbow, wrist, tip, torso=None):
+    """A bare arm and its hand as one skin shape (upper arm, forearm, hand from wrist to
+    fingertips), then a short sleeve over the top of the upper arm. The joint sits inside the
+    torso's shoulder, so the shoulder's own round shape shows. For an arm in front of the body
+    (torso given) no outline crosses the shoulder where the arm grows out of it."""
+    skin = unary_union([Polygon(d.capsule2(shoulder, elbow, 0.4, 0.36)), Polygon(d.capsule2(elbow, wrist, 0.36, 0.3)), Polygon(d.capsule2(wrist, tip, 0.3, 0.25))]).buffer(0)
+    cuff = tuple(shoulder[i] + 0.45 * (elbow[i] - shoulder[i]) for i in range(3))
+    sleeve = Polygon(d.capsule2(shoulder, cuff, 0.49, 0.45)).buffer(0)
+    keep_out = None
+    if torso is not None:
+        X, Y = d._proj(shoulder)
+        R = 0.75 * d.s * math.sqrt(1.5)
+        zone = Polygon([(X - R, Y - 2 * R), (X + R, Y - 2 * R), (X + R, Y + 0.2 * R), (X - R, Y + 0.2 * R)])
+        keep_out = torso.intersection(zone).buffer(0.5)
+    _outlined(d, skin, SKIN, keep_out)
+    _outlined(d, sleeve, CLOTH, keep_out)
 
 
 def _shoe(d, fx, fy, fwd):
@@ -82,64 +104,102 @@ def _trousers(d, x, y, feet):
 
 
 def _torso(d, x, y):
-    d.blob([hull(_ring(d, x, y, 1.75, 0.95, 13.5) + _ring(d, x, y, 1.62, 0.9, 8.9)),
-            d.capsule2((x - 1.6, y, 13.55), (x + 1.6, y, 13.55), 0.55)], CLOTH)
+    # sloped shoulders: a narrower ring at the top of the shoulders over the chest and the hem
+    shape = Polygon(hull(_ring(d, x, y, 1.15, 0.7, 14.15) + _ring(d, x, y, 1.6, 0.86, 13.85) + _ring(d, x, y, 1.82, 0.96, 13.2)
+                         + _ring(d, x, y, 1.62, 0.9, 8.9))).buffer(0)
+    d.poly2(list(shape.exterior.coords)[:-1], CLOTH, "stroke", d.sw * d.sil)
+    return shape
 
 
-def _head(d, x, y, back):
-    """Head, neck and ears as one skin shape, then hair with a little volume, clipped by a
-    hairline: from behind it covers the head down to the nape, from the front a crown with
-    sideburns. The ears stay outside the hair."""
-    lo, hi, r = (x, y, 15.75), (x, y, 16.3), 0.98
-    head = d.capsule2(lo, hi, r)
-    ears = [d.disc2((x + sx * 1.12, y, 15.95), 0.27) for sx in (-1, 1)]
-    d.blob([d.capsule2((x, y, 13.9), (x, y, 15.2), 0.4), head] + ears, SKIN)
-    X, Y = d._proj((x, y, 16.02))
-    R = r * d.s * math.sqrt(1.5)
-    hair = d.capsule2((x, y, 15.85), (x, y, 16.42), 1.04)
-    if back:
-        line = [(X + 1.25 * R * k / 10, Y + 0.72 * R - 0.1 * R * (1 - (k / 10) ** 2)) for k in range(10, -11, -1)]
-    else:
-        line = [(X + 1.25 * R * k / 10, Y - 0.42 * R + 0.62 * R * (k / 10) ** 4) for k in range(10, -11, -1)]
-    above = [(X - 1.6 * R, Y - 2.2 * R), (X + 1.6 * R, Y - 2.2 * R)] + line
-    d.blob([hair], HAIR, clip=above)
+def _head(d, x, y, f):
+    """Head, neck and the ear toward the viewer as one skin shape, then the hair, both worked
+    out on a 3D head turned to face f (a unit vector in plan), so the head turns with the body
+    at the isometric angle: from the front the face shows three-quarters, from behind the hair
+    with a sliver of cheek and one ear. Hair is the part of the head above a hairline that runs
+    from the forehead over the ears to the nape, a touch larger than the head for volume."""
+    fx, fy = f
+    sx, sy = fy, -fx                      # the head's side direction
+    cx, cy, cz = x + 0.12 * fx, y + 0.12 * fy, 16.05
+    r, rz = 0.98, 1.12
+    view = (1 / math.sqrt(3),) * 3        # toward the viewer of the isometric projection
+    U, V = 48, 24
+
+    def surf(th, ph, k=1.0):
+        n = (math.sin(ph) * math.cos(th), math.sin(ph) * math.sin(th), math.cos(ph))
+        return (cx + k * r * n[0], cy + k * r * n[1], cz + k * rz * n[2]), n
+
+    head_pts = [d._proj(surf(2 * math.pi * i / U, math.pi * j / V)[0]) for i in range(U) for j in range(V + 1)]
+    head = hull(head_pts)
+    skin = [head, d.capsule2((x, y, 13.9), (cx - 0.25 * fx, cy - 0.25 * fy, 15.3), 0.38)]
+    for side in (1, -1):
+        if side * (sx * view[0] + sy * view[1]) > 0:  # only the ear on the viewer's side shows
+            skin.append(d.disc2((cx + side * 0.98 * sx - 0.08 * fx, cy + side * 0.98 * sy - 0.08 * fy, 15.95), 0.24))
+    d.blob(skin, SKIN)
+
+    def hairline(a):  # height (as the normal's z) above which it is hair, by how far it faces front
+        return max(-0.5, min(0.45, -0.05 + 0.8 * a))
+
+    def edge(th):
+        """How far down a meridian (polar angle) the visible hair reaches: to the hairline or to
+        where the head turns away from the viewer, whichever comes first."""
+        c = math.cos(th) * fx + math.sin(th) * fy
+        lo, hi = 0.0, math.pi
+        for _ in range(30):  # the hairline: cos(phi) = hairline(sin(phi) * c), by bisection
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if math.cos(mid) > hairline(math.sin(mid) * c) else (lo, mid)
+        k = math.cos(th) + math.sin(th)
+        return min(lo, math.atan2(1.0, -rz * k / r))
+
+    # WHY strips along meridians with exact ends: the hair's edge then follows the hairline and
+    # the head's outline smoothly, with no steps.
+    M, P = 144, 10
+    strips = []
+    for i in range(M):
+        t0, t1 = 2 * math.pi * i / M, 2 * math.pi * (i + 1) / M
+        e0, e1 = edge(t0), edge(t1)
+        side0 = [d._proj(surf(t0, e0 * j / P, 1.05)[0]) for j in range(P + 1)]
+        side1 = [d._proj(surf(t1, e1 * j / P, 1.05)[0]) for j in range(P, -1, -1)]
+        strips.append(side0 + side1)
+    # WHY: neighbouring strips meet edge to edge; closing (grow, then shrink) seals hairline
+    # cracks between them so the hair is one clean outline
+    hair = unary_union([Polygon(q).buffer(0) for q in strips]).buffer(1.2).buffer(-1.2)
+    if hair.geom_type != "Polygon":
+        hair = max(hair.geoms, key=lambda g: g.area)
+    d.poly2(list(hair.exterior.coords)[:-1], HAIR, "stroke", d.sw * d.sil)
 
 
 def person(d, x, y, pose="scan"):
     """A person, feet at (x, y). scan: faces into the scene (up-right) holding a phone up, its
     screen toward the viewer. talk: faces the viewer, phone held in front of the mouth. stand:
-    faces the viewer, arms down."""
+    faces the viewer, arms down. Order, far to near: far arm, shoes, trousers, head and neck (the
+    shirt covers the neck's foot), shirt, near arm."""
     if pose == "scan":
         ph = (x + 1.75, y - 2.8, 13.0)
-        hz = ph[2] - 1.0  # hands grip the phone's bottom edge, below the screen
+        hz = ph[2] - 0.95  # hands grip the phone's bottom corners, below the screen
         phone_prop(d, *ph)
-        _arm(d, (x - 1.6, y - 0.05, 13.5), (x - 0.5, y - 1.6, 12.0), (ph[0] - 0.5, ph[1] + 0.12, hz - 0.05))
-        _hand(d, (ph[0] - 0.46, ph[1] + 0.14, hz))
+        _arm(d, (x - 1.45, y - 0.05, 13.3), (x - 0.5, y - 1.6, 12.0), (ph[0] - 0.8, ph[1] + 0.2, hz - 0.1), (ph[0] - 0.42, ph[1] + 0.12, hz + 0.05))
         feet = [(x - 0.8, y + 0.1), (x + 0.8, y - 0.25)]
         for fx, fy in feet:
             _shoe(d, fx, fy, -1)
         _trousers(d, x, y, feet)
-        _torso(d, x, y)
-        _head(d, x, y, back=True)
-        _arm(d, (x + 1.6, y - 0.05, 13.5), (x + 2.05, y - 1.45, 12.15), (ph[0] + 0.5, ph[1] + 0.12, hz - 0.05))
-        _hand(d, (ph[0] + 0.46, ph[1] + 0.14, hz))
+        _head(d, x, y, (0, -1))
+        torso = _torso(d, x, y)
+        _arm(d, (x + 1.45, y - 0.05, 13.3), (x + 2.05, y - 1.45, 12.15), (ph[0] + 0.8, ph[1] + 0.2, hz - 0.1), (ph[0] + 0.42, ph[1] + 0.12, hz + 0.05), torso)
     else:
-        _arm(d, (x - 1.62, y + 0.05, 13.5), (x - 1.85, y + 0.15, 10.9), (x - 1.9, y + 0.3, 8.5))
-        _hand(d, (x - 1.92, y + 0.32, 8.05), 0.36)
+        _arm(d, (x - 1.45, y + 0.05, 13.3), (x - 1.8, y + 0.15, 10.9), (x - 1.9, y + 0.3, 8.6), (x - 1.93, y + 0.36, 7.85))
         feet = [(x - 0.8, y - 0.1), (x + 0.8, y + 0.2)]
         for fx, fy in feet:
             _shoe(d, fx, fy, 1)
         _trousers(d, x, y, feet)
-        _torso(d, x, y)
-        _head(d, x, y, back=False)
+        _head(d, x, y, (0, 1))
+        torso = _torso(d, x, y)
         if pose == "talk":
-            _arm(d, (x + 1.62, y + 0.05, 13.5), (x + 1.3, y + 0.95, 12.3), (x + 0.75, y + 1.15, 14.55))
-            phone_prop(d, x + 0.55, y + 1.25, 15.55, facing="-y", w=0.8, h=1.65)
-            _hand(d, (x + 0.62, y + 1.22, 14.8))
-            d.anchor("mouth", (x + 0.1, y + 0.9, 15.6))
+            # the hand holds the phone from behind (palm toward the face); its wrist shows below
+            _arm(d, (x + 1.45, y + 0.05, 13.3), (x + 1.3, y + 0.95, 12.3), (x + 0.82, y + 1.12, 14.25), (x + 0.62, y + 1.2, 14.95), torso)
+            phone_prop(d, x + 0.55, y + 1.3, 15.55, facing="-y", w=0.8, h=1.65)
+            d.anchor("mouth", (x + 0.1, y + 0.95, 15.6))
         else:
-            _arm(d, (x + 1.62, y + 0.05, 13.5), (x + 1.85, y + 0.15, 10.9), (x + 1.9, y + 0.3, 8.5))
-            _hand(d, (x + 1.92, y + 0.32, 8.05), 0.36)
+            _arm(d, (x + 1.45, y + 0.05, 13.3), (x + 1.8, y + 0.15, 10.9), (x + 1.9, y + 0.3, 8.6), (x + 1.93, y + 0.36, 7.85), torso)
     d.anchor("head", (x, y, 17.3))
 
 
@@ -434,9 +494,9 @@ def scenes(lib):
         d.box(0.2, 6.0, 0, 4.4, 10.0, 2.4)
         d.box(0.2, 6.0, 2.4, 1.5, 10.0, 3.2)
         d.box(0.2, 5.0, 0, 4.6, 1.2, 4.0)
-        d.box(0.2, 16.0, 0, 4.6, 1.2, 4.0)
         for k in range(2):
             d.box(1.8, 6.4 + k * 4.8, 2.4, 2.6, 4.6, 0.6)
+        d.box(0.2, 16.0, 0, 4.6, 1.2, 4.0)  # near arm last: it hides the cushions
         d.box(6.4, 8.6, 0, 5.0, 4.0, 2.6)
         d.box(6.2, 8.4, 2.6, 5.4, 4.4, 0.3)
         d.end()

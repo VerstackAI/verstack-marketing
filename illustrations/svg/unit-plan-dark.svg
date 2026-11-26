@@ -55,6 +55,10 @@
 <polygon points="63.74,142.60 23.90,165.60 23.90,126.50 63.74,103.50" fill="#1a1d1c" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="right" data-s="stroke"/>
 <polygon points="-3.98,64.40 63.74,103.50 23.90,126.50 -43.82,87.40" fill="#2d3130" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="top" data-s="stroke"/>
 <polygon points="-43.82,87.40 -3.98,64.40 63.74,103.50 63.74,142.60 23.90,165.60 -43.82,126.50" fill="none" stroke="#f8fafc" stroke-width="2.407" stroke-linejoin="round" stroke-linecap="round" data-s="stroke"/>
+<polygon points="199.19,170.20 209.15,175.95 209.15,147.43 199.19,141.68" fill="#232726" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="left" data-s="stroke"/>
+<polygon points="246.99,154.10 209.15,175.95 209.15,147.43 246.99,125.58" fill="#1a1d1c" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="right" data-s="stroke"/>
+<polygon points="237.03,119.83 246.99,125.58 209.15,147.43 199.19,141.68" fill="#2d3130" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="top" data-s="stroke"/>
+<polygon points="199.19,141.68 237.03,119.83 246.99,125.58 246.99,154.10 209.15,175.95 199.19,170.20" fill="none" stroke="#f8fafc" stroke-width="2.407" stroke-linejoin="round" stroke-linecap="round" data-s="stroke"/>
 <polygon points="209.15,175.95 332.64,247.25 332.64,227.93 209.15,156.63" fill="#232726" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="left" data-s="stroke"/>
 <polygon points="370.49,225.40 332.64,247.25 332.64,227.93 370.49,206.08" fill="#1a1d1c" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="right" data-s="stroke"/>
 <polygon points="246.99,134.78 370.49,206.08 332.64,227.93 209.15,156.63" fill="#2d3130" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="top" data-s="stroke"/>
@@ -63,10 +67,6 @@
 <polygon points="370.49,206.08 359.33,212.52 359.33,195.04 370.49,188.60" fill="#1a1d1c" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="right" data-s="stroke"/>
 <polygon points="246.99,117.30 370.49,188.60 359.33,195.04 235.84,123.74" fill="#2d3130" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="top" data-s="stroke"/>
 <polygon points="235.84,123.74 246.99,117.30 370.49,188.60 370.49,206.08 359.33,212.52 235.84,141.22" fill="none" stroke="#f8fafc" stroke-width="2.407" stroke-linejoin="round" stroke-linecap="round" data-s="stroke"/>
-<polygon points="199.19,170.20 209.15,175.95 209.15,147.43 199.19,141.68" fill="#232726" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="left" data-s="stroke"/>
-<polygon points="246.99,154.10 209.15,175.95 209.15,147.43 246.99,125.58" fill="#1a1d1c" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="right" data-s="stroke"/>
-<polygon points="237.03,119.83 246.99,125.58 209.15,147.43 199.19,141.68" fill="#2d3130" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="top" data-s="stroke"/>
-<polygon points="199.19,141.68 237.03,119.83 246.99,125.58 246.99,154.10 209.15,175.95 199.19,170.20" fill="none" stroke="#f8fafc" stroke-width="2.407" stroke-linejoin="round" stroke-linecap="round" data-s="stroke"/>
 <polygon points="332.64,247.25 342.60,253.00 342.60,224.48 332.64,218.73" fill="#232726" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="left" data-s="stroke"/>
 <polygon points="380.44,231.15 342.60,253.00 342.60,224.48 380.44,202.63" fill="#1a1d1c" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="right" data-s="stroke"/>
 <polygon points="370.49,196.88 380.44,202.63 342.60,224.48 332.64,218.73" fill="#2d3130" stroke="#f8fafc" stroke-width="1.852" stroke-linejoin="round" stroke-linecap="round" data-f="top" data-s="stroke"/>

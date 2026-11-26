@@ -67,15 +67,16 @@
   [["utility", "furnace"], ["kitchen", "fridge"], ["utility", "electrical-panel"]].forEach(([r, o]) => roomScan(r, o, "rise"));
 
   // 2. Talk to the agent ------------------------------------------------------------------------
-  /** A person talks; the words travel to something on the right, which then lights. */
+  /** A person talks; the words travel to something beside them, which then lights. */
   function talkTo(id, name, rightName, rightLime, { content = null } = {}) {
     VS.clip({
       id, group: "Talk to the agent", name,
       build(f) {
         const c = one(f);
-        const { ds: [p, r], over } = F.Compose(c, [{ name: "person-talk", x: 0.32, y: 0.5, h: 0.78 }, { name: rightName, x: 0.72, y: 0.52, h: 0.42, lime: rightLime }]);
-        const waves = F.Waves(p, "mouth", { dir: -15, spread: 80, reach: 90 });
-        const link = F.Link(c, over, p.point("mouth"), F.centre(r), { bend: -0.12 });
+        // the person faces down-left in the isometric view, so the thing they talk to sits on the left
+        const { ds: [p, r], over } = F.Compose(c, [{ name: "person-talk", x: 0.7, y: 0.5, h: 0.78 }, { name: rightName, x: 0.3, y: 0.52, h: 0.42, lime: rightLime }]);
+        const waves = F.Waves(p, "mouth", { dir: 195, spread: 80, reach: 90 });
+        const link = F.Link(c, over, p.point("mouth"), F.centre(r), { bend: 0.12 });
         const scr = content ? F.ScreenGroup(r) : null, ct = scr ? C[content](r, scr) : null;
         const T1 = 1.3, W0 = 2.0, W1 = 4.6, HL = 5.4;
         return {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-26, draw order checked, people turned to the isometric angle
+
+- New draw-order check in the illustration build: every solid is recorded in 3D, and a part drawn after one it lies behind fails the build. It found and fixed 23 faults: electrical panel conduits and furnace vent drawn before the body they sit on, the water heater's gas pipe over its valve, the laptop hinge and lid before the base, the living-room sofa cushions over the sofa arm, a unit-plan counter post, and one part in the private drawing.
+- Toilet: the oversized seat hinges are now small blocks on the bowl's back rim, hidden by the closed lid as on a real toilet.
+- People: the head is built in 3D and turns with the body (three-quarters from the front; hair, one ear and a sliver of cheek from behind), with a smooth hairline. The neck goes into the collar. Shoulders slope; short sleeves; each arm and hand is one connected shape, with no outline across the shoulder.
+- Talk clips mirrored: the person faces down-left, so the record, laptop or calendar they talk to now sits on their left.
+
 ## 2026-11-26, scans follow the geometry
 
 - The scan line now follows each object's 3D shape instead of a flat bar: the build slices the object's real solids by height, so the line runs as a chevron across a box's two front faces and an arc round a cylinder, and nearer parts hide it. A beam fans from the phone to the current line; a fading trail leaves the whole object tinted.

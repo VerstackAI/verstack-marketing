@@ -98,6 +98,7 @@ class Drawing:
         # Solids drawn inside an obj-<name> group, in 3D, so a scan can slice the real geometry
         # (see scan_slices); and the open groups, innermost last.
         self.solids = []
+        self.prim = 0  # which drawing call a solid came from (a lying cylinder records several)
         self.gstack = []
         self.scan_targets = set()
 
@@ -177,12 +178,13 @@ class Drawing:
         innermost obj-<name> group. Drawing primitives call this; call it directly for a solid
         drawn by hand (a hull of outlines). Lying cylinders are recorded as stacked slabs."""
         group = next((g for g in reversed(self.gstack) if g.startswith("obj-")), None)
-        if group is None or z1 - z0 < 0.02:
+        if z1 - z0 < 0.02:
             return
         ox, oy, oz = self.off
-        self.solids.append((group, [(x + ox, y + oy) for x, y in plan], z0 + oz, z1 + oz, convex))
+        self.solids.append((group, [(x + ox, y + oy) for x, y in plan], z0 + oz, z1 + oz, convex, self.prim))
 
     def _lying(self, axis, c_other, cz, r, a0, a1, k=8):
+        self.prim += 1
         for j in range(k):
             za, zb = cz - r + 2 * r * j / k, cz - r + 2 * r * (j + 1) / k
             zm = (za + zb) / 2
@@ -191,6 +193,38 @@ class Drawing:
                 self.solid([(a0, c_other - w), (a1, c_other - w), (a1, c_other + w), (a0, c_other + w)], za, zb)
             else:
                 self.solid([(c_other - w, a0), (c_other + w, a0), (c_other + w, a1), (c_other - w, a1)], za, zb)
+
+    def _sil3(self, q):
+        _, plan, z0, z1, convex, _ = q
+        a = [proj(x, y, z0, self.s) for x, y in plan]
+        b = [proj(x, y, z1, self.s) for x, y in plan]
+        if convex:
+            return Polygon(hull(a + b)).buffer(0)
+        m = len(plan)
+        return unary_union([Polygon(w).buffer(0) for w in [a, b] + [[a[i], a[(i + 1) % m], b[(i + 1) % m], b[i]] for i in range(m)]])
+
+    def order_faults(self):
+        """Pairs of solids drawn in the wrong order: a later solid that lies wholly behind an
+        earlier one (farther along x or y, or below it) and overlaps it on screen paints over
+        what should hide it. Returns [(earlier, later, overlap px)] as solid records."""
+        S = self.solids
+        box = [(min(x for x, _ in q[1]), max(x for x, _ in q[1]), min(y for _, y in q[1]), max(y for _, y in q[1]), q[2], q[3]) for q in S]
+        sil = [self._sil3(q) for q in S]
+        e = 1e-6
+
+        def behind(a, b):  # a wholly on the far side of b along some axis
+            A, B = box[a], box[b]
+            return A[1] <= B[0] + e or A[3] <= B[2] + e or A[5] <= B[4] + e
+
+        out = []
+        for j in range(len(S)):
+            for i in range(j):
+                if S[i][5] == S[j][5] or not behind(j, i) or behind(i, j):
+                    continue
+                ov = sil[i].intersection(sil[j]).area
+                if ov > max(4.0, 0.004 * min(sil[i].area, sil[j].area)):
+                    out.append((S[i], S[j], ov))
+        return out
 
     def scan_slices(self, group, n=64):
         """A scan's lit band, sliced by height: n screen-space outlines, bottom first. Slice k is
@@ -203,7 +237,7 @@ class Drawing:
         zmin, zmax = min(q[2] for q in S), max(q[3] for q in S)
 
         def sil(q, za, zb):
-            _, plan, _, _, convex = q
+            _, plan, _, _, convex, _ = q
             a = [proj(x, y, za, self.s) for x, y in plan]
             b = [proj(x, y, zb, self.s) for x, y in plan]
             if convex:
@@ -260,6 +294,7 @@ class Drawing:
         """Axis-aligned box; draws the two front faces and the top, then its outer contour.
         With Drawing(round=r) a box at least 1 unit across gets rounded vertical edges."""
         x1, y1, z1 = x + w, y + d, z + h
+        self.prim += 1
         self.solid([(x, y), (x1, y), (x1, y1), (x, y1)], z, z1)
         st = stroke or ("hi_stroke" if hi else "stroke")
         r = min(self.round, 0.18 * min(w, d))
@@ -287,6 +322,7 @@ class Drawing:
     def slab(self, foot, z0, z1, fill="bg", hi=False, stroke=None):
         """Convex prism from a footprint: silhouette, then the top outline."""
         st = stroke or ("hi_stroke" if hi else "stroke")
+        self.prim += 1
         self.solid(foot, z0, z1)
         bottom = [(x, y, z0) for x, y in foot]
         top = [(x, y, z1) for x, y in foot]
@@ -296,6 +332,7 @@ class Drawing:
 
     def cylinder_z(self, cx, cy, r, z0, z1, fill="bg", stroke="stroke", n=72, top=True):
         """Upright cylinder."""
+        self.prim += 1
         self.solid([(cx + r * math.cos(2 * math.pi * i / 32), cy + r * math.sin(2 * math.pi * i / 32)) for i in range(32)], z0, z1)
         circ = lambda z: [(cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n), z) for i in range(n)]
         sil = hull([self._proj(p) for p in circ(z0) + circ(z1)])
@@ -391,6 +428,7 @@ class Drawing:
         top = [tuple(p[i] + vec[i] for i in range(3)) for p in face]
         if abs(vec[0]) < 1e-9 and abs(vec[1]) < 1e-9 and len({round(p[2], 6) for p in face}) == 1:
             z0 = face[0][2]
+            self.prim += 1
             self.solid([(p[0], p[1]) for p in face], min(z0, z0 + vec[2]), max(z0, z0 + vec[2]), convex=False)
         walls = [[self._proj(face[i]), self._proj(face[(i + 1) % len(face)]), self._proj(top[(i + 1) % len(face)]), self._proj(top[i])] for i in range(len(face))]
         self.blob([[self._proj(p) for p in face], [self._proj(p) for p in top]] + walls, side, stroke)
