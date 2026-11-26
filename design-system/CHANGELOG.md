@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-26, people face the camera squarely
+
+- A person facing the camera now faces it squarely, head and body together: symmetric head with both ears, shoulders level, feet turned out a little. Before, the body faced along the floor's axis and the three-quarter head read as turned. The scanning person still faces into the scene.
+- Sleeves are T-shirt sleeves cut straight across the arm (they were round-ended and puffed).
+- The hand-held phone can face any direction.
+
 ## 2026-11-26, draw order checked, people turned to the isometric angle
 
 - New draw-order check in the illustration build: every solid is recorded in 3D, and a part drawn after one it lies behind fails the build. It found and fixed 23 faults: electrical panel conduits and furnace vent drawn before the body they sit on, the water heater's gas pipe over its valve, the laptop hinge and lid before the base, the living-room sofa cushions over the sofa arm, a unit-plan counter post, and one part in the private drawing.
