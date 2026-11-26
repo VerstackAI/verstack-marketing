@@ -49,9 +49,8 @@ Use these names exactly in briefs, reviews and changelog entries. Every motion c
 
 | Canonical name | Code | Meaning |
 |---|---|---|
-| Scan Cone | `VS.fx.Cone(d, "cam", face)` | From the phone's camera to an object's face, with a sweep line crossing it; lives in the drawing's cone layer, under the person |
-| Captured Points | `VS.fx.Cloud(d, face)` | Points appearing over the scanned face |
-| Capture Mesh | `VS.fx.Mesh(d, face)` | A grid drawing itself over the scanned face |
+| Scan | `VS.fx.Scan(d, "cam", "#obj-<name>", { up })` | A lime gradient beam from the phone's camera to the object's whole outline, and a lime gradient band sweeping over the object (down, or up with `up`), masked to its exact shape; nearer solids hide it. Lives in the drawing's cone layer, under the person. Each placed object is its own group, `obj-<name>` (`obj-obj` in the scan-a-thing drawings) |
+| Screen Sweep | `VS.fx.ScreenSweep(screen, { up })` | The same lime band on a screen's content (the viewfinder) |
 | Voice Waves | `VS.fx.Waves(d, "mouth")` | Arcs leaving the mouth or phone while a person talks |
 | Pulse | `VS.fx.Pulse(d, anchor)` | Rings expanding from a point (a ping, an alert) |
 | Screen | `VS.fx.ScreenGroup(d)` | Content mapped exactly onto a phone or laptop screen (its corners are anchors `scr-*`) |
@@ -71,10 +70,10 @@ Use these names exactly in briefs, reviews and changelog entries. Every motion c
 | Swap (6) | swap-kitchen, swap-bath-laundry, swap-mechanical, swap-safety, swap-turn, swap-devices |
 | Tiles (6) | tiles-kitchen, tiles-mechanical, tiles-bath-laundry, tiles-six, tiles-six-walk, tiles-building-plan |
 | App (8) | app-field-home, app-report, app-push-work-order, app-phone-pair, app-board-zoom, app-reports, app-locations, app-work-orders |
-| Walk and talk (21) | walk-<room>-<object> (sweep), -mesh, -phone (zoom to the screen): kitchen, bathroom, utility, living, roof |
+| Walk and talk (21) | walk-<room>-<object> (sweep down), -rise (sweep up), -phone (zoom to the screen): kitchen, bathroom, utility, living, roof |
 | Talk to the agent (7) | talk-record, talk-report, talk-laptop, talk-calendar, talk-chat, talk-kitchen, talk-living |
-| Phone scan (29) | phone-viewfinder, phone-progress, phone-findings, phone-chat, phone-calendar, phone-voice, phone-report, phone-mesh, phone-points, phone-sees-<object> (14), phone-app-<screen> (6) |
-| Scan a thing (20) | scan-<object> (14), scan-<object>-mesh (6) |
+| Phone scan (29) | phone-viewfinder, phone-progress, phone-findings, phone-chat, phone-calendar, phone-voice, phone-report, phone-sweep, phone-captured, phone-sees-<object> (14), phone-app-<screen> (6) |
+| Scan a thing (20) | scan-<object> (14), scan-<object>-rise (6) |
 | Laptop (12) | laptop-dashboard, -board, -map, -chat, -calendar, -report, -findings, -zoom-dashboard, -app-maintenance-board, -app-reports, -app-locations, -app-board-zoom |
 | Connected (19) | sync-phone-laptop, capture-record-laptop, person-record-laptop, team-to-laptop, dispatch-to-vendor, resident-manager, thermostat-alert, detector-alert, building-record-laptop, learning-loop, own-model, hub-in, hub-out-<channel> (6) |
 | Agents act (9) | best-quote, bill-checked, jobs-batched, resident-intake, capture-to-approval, owner-reporting, early-warning, ask-plain-words, brief-before-job |

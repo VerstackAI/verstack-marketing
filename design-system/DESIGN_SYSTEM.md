@@ -87,7 +87,7 @@ Design-canvas screens show designs; some features are not live. Check status bef
 
 ## Motion
 
-The library is 198 clips. Part one (`src/clips.js`): Draw, Explode, Zoom, Trace, Swap, Tiles and App. Part two (`src/clips2.js`), named from the sales decks: Walk and talk (a person scans a room), Talk to the agent, Phone scan (what the website phone's screen shows), Scan a thing (a phone held up to one object), Laptop, Connected, Agents act, Living record, Portfolio, and draw-ons of the new drawings. Each clip is a short definition built from the components in `src/components.js`, the moves in `src/engine.js` and the effects in `src/fx.js` (scan cone, points, mesh, voice waves, screens, links).
+The library is 198 clips. Part one (`src/clips.js`): Draw, Explode, Zoom, Trace, Swap, Tiles and App. Part two (`src/clips2.js`), named from the sales decks: Walk and talk (a person scans a room), Talk to the agent, Phone scan (what the website phone's screen shows), Scan a thing (a phone held up to one object), Laptop, Connected, Agents act, Living record, Portfolio, and draw-ons of the new drawings. Each clip is a short definition built from the components in `src/components.js`, the moves in `src/engine.js` and the effects in `src/fx.js` (lime gradient scans, voice waves, screens, links).
 
 - Moves: Draw, Highlight, Explode, Assemble, Zoom, Trace, Swap, Rise, Push, Ring In. Ease `cubic-bezier(0.2, 0, 0, 1)`; no bounce.
 - Timing: a drawing draws on in 0.8–2.2 s depending on how many outlines it has; the lime part fills in 0.48 s; app UI rises 40 px in 0.7 s; every clip holds its last frame about 1.5 s.

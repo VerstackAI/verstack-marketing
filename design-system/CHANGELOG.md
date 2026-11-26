@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-26, one shape per part, gradient scans
+
+- People redrawn: each part is one shape with one outline (a whole sleeve, the trousers, head with neck and ears), shoes drawn under the trouser hems, hair with a hairline, a gap between the legs, elbows at chest height.
+- The hand-held phone has a rounded body, and its screen's corners follow the body's. Screen content is clipped to each screen's real shape (the website phone, the hand-held phone, the laptop).
+- The message bubble and its tail are one shape.
+- Water heater redrawn: drip pan, rounded top, rating label and control valve on the slanted sides, relief valve with its discharge pipe, draft hood.
+- Scans are a lime gradient now: a beam from the phone to the object's whole outline and a band sweeping over its exact shape. The cone, sweep line, points and mesh are gone. Clips renamed: `-mesh` to `-rise`, `phone-mesh` to `phone-sweep`, `phone-points` to `phone-captured`.
+- New drawing tools in `illustrations/iso.py`: `blob` (merge outlines into one shape), `capsule2`, `disc2` and `prism` (any flat face pushed into a solid, one outline). The build needs `shapely`.
+
 ## 2026-11-26, people, scans, devices: 148 new clips
 
 - New drawings in the same style: a person (scanning with a phone held up, talking into a phone, standing), a hand-held phone, five cutaway rooms (kitchen, bathroom, utility, living room, roof), fourteen objects with a phone held up to them, and ten props for the deck's story (living record, report, calendar, message, email, sheet, quote, bill, your own model, approved).

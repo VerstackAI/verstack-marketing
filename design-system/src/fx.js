@@ -3,7 +3,8 @@
    drawing's SVG (so the camera moves them and nearer solids hide them) or, for links between
    several drawings, in one overlay SVG on the card. Every effect element carries the class
    vs-fx: it is motion, not imagery, so the centring check ignores it. Effects are ink only;
-   the frame's one lime element stays a drawing's part, the trace dot or a ring.
+   the frame's one lime element stays a drawing's part, the trace dot or a ring. Scans are the
+   one exception: a lime gradient beam and sweep, which fade before the lime part lights.
    Each effect returns an object with at(...) driven by the clip's render(t). */
 window.VS = window.VS || {};
 
@@ -40,51 +41,94 @@ window.VS = window.VS || {};
   }
 
   // --- scans on an object --------------------------------------------------------------------
-  /** The scan cone from the phone's camera to an object's face, with a sweep line crossing the
-      face. at(t, t0, t1): opens at t0, sweeps, closes at t1. */
-  function Cone(d, cam, face) {
-    const q = quad(d, face), c = d.anchor(cam);
-    const g = fx("g", {}, host(d, "cone"));
-    const body = fx("polygon", { points: hull([c, q.tl, q.tr, q.br, q.bl]).map((p) => p.join(",")).join(" "), fill: d.theme.ink, stroke: "none" }, g);
-    const rays = [q.tl, q.tr, q.br, q.bl].map((p) => fx("line", { x1: c[0], y1: c[1], x2: p[0], y2: p[1], ...ink(d, 1.2, { "stroke-dasharray": `${4 * d.card.u} ${5 * d.card.u}` }) }, g));
-    const rim = fx("polygon", { points: [q.tl, q.tr, q.br, q.bl].map((p) => p.join(",")).join(" "), ...ink(d, 1.6) }, g);
-    const sweep = fx("line", ink(d, 2.4), g);
+  const SHAPES = "polygon,polyline,path,circle,ellipse,rect,line";
+  const GEOM = ["points", "d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "x1", "y1", "x2", "y2", "transform", "stroke-width"];
+  /** A bare copy of a shape (geometry only, no theme roles), painted one colour: for masks and
+      clip paths, so theme and lime code never touch it. */
+  const bare = (el, colour, parent) => {
+    const k = document.createElementNS(NS, el.tagName);
+    GEOM.forEach((a) => { if (el.hasAttribute(a)) k.setAttribute(a, el.getAttribute(a)); });
+    const filled = el.getAttribute("fill") && el.getAttribute("fill") !== "none";
+    k.setAttribute("fill", filled ? colour : "none");
+    k.setAttribute("stroke", colour);
+    parent.appendChild(k);
+    return k;
+  };
+  /** Points on a shape's outline, in drawing units. */
+  function outlinePts(el) {
+    const tag = el.tagName;
+    if (tag === "polygon" || tag === "polyline") return el.getAttribute("points").trim().split(/\s+/).map((q) => q.split(",").map(Number));
+    if (tag === "line") return [[+el.getAttribute("x1"), +el.getAttribute("y1")], [+el.getAttribute("x2"), +el.getAttribute("y2")]];
+    if (tag === "path") { const L = el.getTotalLength(), n = 48; return Array.from({ length: n + 1 }, (_, i) => { const q = el.getPointAtLength((L * i) / n); return [q.x, q.y]; }); }
+    const b = el.getBBox();
+    return [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]];
+  }
+  /** Things drawn after the target in the objects group: nearer solids that hide it. */
+  const nearer = (d, root) => [...(root.closest("#objects") || d.svg).querySelectorAll(SHAPES)].filter((el) => !root.contains(el) && !el.closest(".vs-fx") && root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+  /** A vertical lime gradient: a band whose leading edge is brightest. up: the band rises. */
+  function bandGradient(defs, up) {
+    const id = `vsband${++uid}`;
+    const lg = fx("linearGradient", { id, x1: 0, y1: up ? 1 : 0, x2: 0, y2: up ? 0 : 1 }, defs);
+    [[0, 0], [0.62, 0.32], [1, 0.82]].forEach(([o, a]) => fx("stop", { offset: o, "stop-color": LIME, "stop-opacity": a }, lg));
+    return id;
+  }
+  /** Moves a band across a box (down, or up when rising) and grows the captured tint behind it,
+      so by the end of the pass the whole shape is tinted. */
+  function sweepBand(band, done, box, s, up, bandH, open) {
+    const H = box.y1 - box.y0, lead = up ? box.y1 - s * (H + bandH) : box.y0 - bandH + s * (H + bandH);
+    band.setAttribute("y", lead);
+    band.style.opacity = s > 0 && s < 1 ? open : 0;
+    const top = up ? Math.max(box.y0, lead + bandH) : box.y0, bot = up ? box.y1 : Math.min(box.y1, lead);
+    done.setAttribute("y", top);
+    done.setAttribute("height", Math.max(0, bot - top));
+    done.style.opacity = 0.17 * open;
+  }
+
+  /** A scan of one whole object: a lime gradient beam from the phone's camera to the object's
+      full outline, then a lime band sweeping over the object, masked to its exact shape (nearer
+      solids still hide it), leaving the whole shape lightly tinted. target: a CSS selector for
+      the object's group in the drawing. at(t, t0, t1): opens at t0, sweeps, fades out by t1. */
+  function Scan(d, cam, target, { layer = "cone", up = false, beam = true } = {}) {
+    const root = d.svg.querySelector(target);
+    const shapes = [...root.querySelectorAll(SHAPES)], pts = shapes.flatMap(outlinePts);
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    const pad = 4;
+    const box = { x0: Math.min(...xs) - pad, x1: Math.max(...xs) + pad, y0: Math.min(...ys) - pad, y1: Math.max(...ys) + pad };
+    const g = fx("g", {}, host(d, layer)), defs = fx("defs", {}, g), hide = nearer(d, root);
+    // the object's own shape, less whatever stands in front of it
+    const shapeMask = `vsmask${++uid}`;
+    const m = fx("mask", { id: shapeMask, maskUnits: "userSpaceOnUse", x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 }, defs);
+    shapes.forEach((el) => bare(el, "#fff", m));
+    hide.forEach((el) => bare(el, "#000", m));
+    let beamEl = null;
+    if (beam) {
+      const c = d.anchor(cam), mid = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
+      const gid = `vsbeam${++uid}`, lg = fx("linearGradient", { id: gid, gradientUnits: "userSpaceOnUse", x1: c[0], y1: c[1], x2: mid[0], y2: mid[1] }, defs);
+      [[0, 0.5], [0.55, 0.2], [1, 0.07]].forEach(([o, a]) => fx("stop", { offset: o, "stop-color": LIME, "stop-opacity": a }, lg));
+      const beamMask = `vsmask${++uid}`, bm = fx("mask", { id: beamMask, maskUnits: "userSpaceOnUse", x: -1e5, y: -1e5, width: 2e5, height: 2e5 }, defs);
+      fx("rect", { x: -1e5, y: -1e5, width: 2e5, height: 2e5, fill: "#fff" }, bm);
+      hide.forEach((el) => bare(el, "#000", bm));
+      beamEl = fx("polygon", { points: hull([c, ...pts]).map((q) => q.join(",")).join(" "), fill: `url(#${gid})`, mask: `url(#${beamMask})` }, g);
+    }
+    const sweep = fx("g", { mask: `url(#${shapeMask})` }, g);
+    const bandH = 0.32 * (box.y1 - box.y0);
+    const done = fx("rect", { x: box.x0, width: box.x1 - box.x0, height: 0, fill: LIME }, sweep);
+    const band = fx("rect", { x: box.x0, width: box.x1 - box.x0, height: bandH, fill: `url(#${bandGradient(defs, up)})` }, sweep);
     return {
-      g, at(t, t0, t1, sweeps = 1) {
-        const open = ease(prog(t, t0, 0.5)) * (1 - ease(prog(t, t1, 0.45)));
-        g.style.opacity = open;
-        body.style.opacity = 0.11;
-        rays.forEach((r) => { r.style.opacity = 0.75; });
-        const s = prog(t, t0 + 0.4, Math.max(0.1, t1 - t0 - 0.6));
-        const v = (Math.sin((s * sweeps - 0.25) * 2 * Math.PI) + 1) / 2;
-        const a = q.pt(0, v * q.H), b = q.pt(100, v * q.H);
-        sweep.setAttribute("x1", a[0]); sweep.setAttribute("y1", a[1]); sweep.setAttribute("x2", b[0]); sweep.setAttribute("y2", b[1]);
-        sweep.style.opacity = s > 0 && s < 1 ? 1 : 0;
-        rim.style.opacity = 0.8;
+      g, box, at(t, t0, t1) {
+        const open = ease(prog(t, t0, 0.4)) * (1 - ease(prog(t, t1, 0.45)));
+        if (beamEl) beamEl.style.opacity = open;
+        sweepBand(band, done, box, prog(t, t0 + 0.3, Math.max(0.3, t1 - t0 - 0.55)), up, bandH, open);
       },
     };
   }
 
-  /** Captured points appearing over an object's face (a point cloud). */
-  function Cloud(d, face, { n = 90, seed = 7, layer = "cone" } = {}) {
-    const q = quad(d, face), r = rand(seed), g = fx("g", {}, host(d, layer));
-    const R = (2.6 * d.card.u) / d.kk;
-    const dots = Array.from({ length: n }, (_, i) => {
-      const [x, y] = q.pt(r() * 100, r() * q.H);
-      return { el: fx("circle", { cx: x, cy: y, r: R, fill: d.theme.ink }, g), k: r() };
-    });
-    return { g, at(t, t0, dur = 1.6, t1 = Infinity) { dots.forEach((p) => { p.el.style.opacity = ease(prog(t, t0 + p.k * dur, 0.2)) * (1 - ease(prog(t, t1, 0.4))) * 0.85; }); } };
-  }
-
-  /** A capture mesh drawing itself over an object's face. */
-  function Mesh(d, face, { nx = 8, ny = 10, layer = "cone" } = {}) {
-    const q = quad(d, face), g = fx("g", {}, host(d, layer));
-    const lines = [];
-    for (let i = 0; i <= nx; i++) lines.push([q.pt((100 * i) / nx, 0), q.pt((100 * i) / nx, q.H)]);
-    for (let j = 0; j <= ny; j++) lines.push([q.pt(0, (q.H * j) / ny), q.pt(100, (q.H * j) / ny)]);
-    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j += 2) lines.push([q.pt((100 * i) / nx, (q.H * j) / ny), q.pt((100 * (i + 1)) / nx, (q.H * (j + 1)) / ny)]);
-    const els = lines.map(([a, b], i) => ({ el: fx("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], ...ink(d, 1) }, g), k: i / lines.length }));
-    return { g, at(t, t0, dur = 1.4, t1 = Infinity) { els.forEach((l) => { l.el.style.opacity = ease(prog(t, t0 + l.k * dur, 0.25)) * (1 - ease(prog(t, t1, 0.4))) * 0.55; }); } };
+  /** The same lime sweep on a screen's content (the phone's viewfinder), in screen units. */
+  function ScreenSweep(s, { up = false } = {}) {
+    const defs = fx("defs", {}, s.body), box = { x0: 0, x1: 100, y0: 0, y1: s.H }, bandH = 0.3 * s.H;
+    const done = fx("rect", { x: 0, width: 100, height: 0, fill: LIME }, s.body);
+    const band = fx("rect", { x: 0, width: 100, height: bandH, fill: `url(#${bandGradient(defs, up)})` }, s.body);
+    return { at(t, t0, t1) { const open = ease(prog(t, t0, 0.3)) * (1 - ease(prog(t, t1, 0.45))); sweepBand(band, done, box, prog(t, t0 + 0.2, Math.max(0.3, t1 - t0 - 0.45)), up, bandH, open); } };
   }
 
   /** Voice: arcs leaving a point (a mouth, a phone), facing one way on screen. */
@@ -121,24 +165,33 @@ window.VS = window.VS || {};
   }
 
   // --- screen content -----------------------------------------------------------------------
-  /** A group mapped onto a screen (anchors <prefix>-tl/-tr/-bl), clipped to its rounded edge,
-      placed in the drawing's screen layer (under the hands) or before the website phone's
-      record button. Content is drawn in local units: 100 across, H down. */
+  /** A group mapped onto a screen (anchors <prefix>-tl/-tr/-bl), clipped to the screen's own
+      shape (the element marked data-screen, so content corners match the screen's corners;
+      a rounded rect when the drawing marks none), placed in the drawing's screen layer (under
+      the hands) or before the website phone's record button. Content is drawn in local units:
+      100 across, H down. */
   function ScreenGroup(d, prefix = "scr", { radius = 9 } = {}) {
     const q = quad(d, prefix);
     let parent = d.svg.querySelector('[data-layer="screen"]');
     let before = null;
     if (!parent) { const btn = d.svg.querySelector("[data-ground]"); parent = d.svg; before = btn ? btn.previousElementSibling : null; }
+    const id = `vsclip${++uid}`, shape = d.svg.querySelector("[data-screen]");
+    if (shape) {
+      const outer = fx("g", { "clip-path": `url(#${id})` });
+      parent.insertBefore(outer, before);
+      const cp = fx("clipPath", { id }, outer);
+      bare(shape, "#fff", cp);
+      const g = fx("g", { transform: q.matrix }, outer);
+      return { g, body: fx("g", {}, g), q, W: 100, H: q.H };
+    }
     const g = fx("g", { transform: q.matrix });
     parent.insertBefore(g, before);
-    const id = `vsclip${++uid}`;
     const cp = fx("clipPath", { id }, g);
     fx("rect", { x: 0, y: 0, width: 100, height: q.H, rx: radius }, cp);
     const body = fx("g", { "clip-path": `url(#${id})` }, g);
     return { g, body, q, W: 100, H: q.H };
   }
 
-  /** Screen palette from the mode. */
   const pal = (d) => {
     const r = d.theme.roles, dark = d.theme.name === "dark";
     // Dark mode: screen elements step up from the screen toward the light ink, so they read.
@@ -459,5 +512,5 @@ window.VS = window.VS || {};
   /** Hide the website phone's record button (screens that are not the capture view). */
   const hideButton = (d) => { const b = d.svg.querySelector("[data-ground]"); if (b) { b.style.visibility = "hidden"; if (b.previousElementSibling) b.previousElementSibling.style.visibility = "hidden"; } };
 
-  VS.fx = { hideButton, quad, Cone, Cloud, Mesh, Waves, Pulse, ScreenGroup, Content, Compose, Link, drawStages, at, centre, svg: fx, ink };
+  VS.fx = { hideButton, quad, Scan, ScreenSweep, Waves, Pulse, ScreenGroup, Content, Compose, Link, drawStages, at, centre, svg: fx, ink };
 })();

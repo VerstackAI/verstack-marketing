@@ -24,8 +24,8 @@ These rules apply to every release email image, LinkedIn post, release video and
 15. Cards are on screen from the first frame, so clips cut together cleanly. The imagery moves; the frame does not.
 16. In dark mode the lime part's outline, and every line drawn on the part, turn dark as it lights, so its details stay visible.
 17. Every clip is code in `design-system/src/clips.js` or `src/clips2.js`, built from the components in `src/components.js` and the effects in `src/fx.js`, and must pass `python3 design-system/scripts/verify.py`. No hand-made clip pages.
-17a. People are one figure: the library's person (flat tones, rounded body, dark trousers, hair, no face), scanning, talking or standing. Never a real person or a likeness, never more detail on one person than another.
-17b. Scans, voice and links are ink only: the scan cone, sweep line, captured points, mesh, voice waves, pulses and link lines. The one lime element stays the object's part, or the running dot while it moves.
+17a. People are one figure: the library's person (flat tones, rounded body, dark trousers, hair, no face), scanning, talking or standing. Never a real person or a likeness, never more detail on one person than another. Every drawn part is one shape with one outline (merge overlapping pieces with `blob` or `prism` in `iso.py`); never stack simple shapes that each keep their own border.
+17b. Voice and links are ink only: voice waves, pulses and link lines. Scans are lime: a gradient beam from the phone to the object's whole outline, then a gradient band sweeping over the object, masked to its exact shape (nearer solids still hide it). No scan lines, dots or mesh. The scan fades before the object's lime part lights, so the frame keeps one lime element. Otherwise the one lime element stays the object's part, or the running dot while it moves.
 17c. Clip names and families use the sales deck's words (Walk and talk, Talk to the agent, Agents act, Living record, Connected, Portfolio), so a clip can be found by the slide it supports. The words stay out of the clip itself.
 
 ## Still layouts (posts and email)

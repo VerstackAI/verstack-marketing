@@ -48,6 +48,8 @@ def _record_button():
 def build():
     src = SRC.read_text()
     body = src[src.index(">", src.index("<svg")) + 1: src.rindex("</svg>")].strip()
+    # WHY: the motion code clips screen content to the screen's own rounded shape.
+    body = body.replace('<path d="M180.8 36.8L', '<path data-screen="1" d="M180.8 36.8L', 1)
     (cx, cy), outer, inner = _record_button()
     out = {}
     for theme in ("light", "dark"):

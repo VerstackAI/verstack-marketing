@@ -4,14 +4,17 @@ Data flow: build.py calls scenes(lib) with the object drawing functions; each sc
 one iso.Drawing (so nearer things hide farther ones), wraps its parts in groups for staged
 draw-on, and records anchors the motion code uses:
   scr-tl/tr/bl/br   the hand-held phone's screen corners (content is mapped onto it)
-  cam               the phone's back camera, where a scan cone starts
+  cam               the phone's back camera, where a scan beam starts
   <obj>-part        the part of an object that turns lime
-  <obj>-q-tl/tr/bl  the face of an object a scan cone lands on
+  <obj>-q-tl/tr/bl  a face of an object (older clips; scans now use the obj-<name> group)
 Rooms are cutaway: a floor and the two back walls, objects against the walls, the person last.
 """
 import math
 
-from iso import rounded_rect
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
+
+from iso import hull, rounded_rect
 
 SKIN, HAIR, CLOTH, TROUSERS = "top", "accent", "bg", "accent"
 
@@ -22,93 +25,122 @@ def _ell(cx, cy, rx, ry, n=40):
 
 # --- the hand-held phone --------------------------------------------------------------------
 def phone_prop(d, cx, cy, cz, facing="+y", w=0.9, h=1.85, t=0.13):
-    """An upright phone centred at (cx, cy, cz). facing +y: its screen toward the viewer (the
-    screen corners become anchors); -y: its back toward the viewer, camera lenses showing."""
+    """An upright phone centred at (cx, cy, cz): a rounded body with its screen's corners
+    concentric with the body's. facing +y: the screen toward the viewer (marked data-screen, its
+    corners anchors scr-*); -y: its back toward the viewer, camera lenses showing."""
     x0, z0 = cx - w / 2, cz - h / 2
+    R = 0.18 * w
+    body = [(x, cy - t / 2, z) for x, z in rounded_rect(x0, z0, x0 + w, z0 + h, R, n=8)]
     y1 = cy + t / 2
-    d.box(x0, cy - t / 2, z0, w, t, h)
     if facing == "+y":
-        d.panel_on("y", y1, x0 + 0.04, z0 + 0.04, x0 + w - 0.04, z0 + h - 0.04, 0.12 * w, fill="accent")
-        m = 0.07 * w / 0.9
-        tl, tr, bl = (x0 + m, y1, z0 + h - 1.7 * m), (x0 + w - m, y1, z0 + h - 1.7 * m), (x0 + m, y1, z0 + 1.7 * m)
-        d.panel_on("y", y1, tl[0], bl[2], tr[0], tl[2], 0.1 * w, fill="top", stroke="muted")
+        d.prism(body, (0, t, 0), cap="accent")
+        m = 0.075 * w
+        u0, u1, v0, v1 = x0 + m, x0 + w - m, z0 + 1.4 * m, z0 + h - 1.4 * m
+        d.panel_on("y", y1, u0, v0, u1, v1, R - m, fill="top", stroke="muted", extra=' data-screen="1"', n=8)
         d.layer("screen")
-        d.screen("scr", tl, tr, bl)
+        d.screen("scr", (u0, y1, v1), (u1, y1, v1), (u0, y1, v0))
         d.anchor("cam", (cx - 0.25 * w, cy - t / 2, z0 + h * 0.86))
     else:
-        d.panel_on("y", y1, x0 + 0.08, z0 + h - 0.62 * w, x0 + 0.5 * w, z0 + h - 0.08, 0.1 * w, fill="side")
-        for dz in (0.16, 0.36):
-            d.circle_on("y", (x0 + 0.2 * w, y1, z0 + h - dz * w), 0.08 * w, fill="accent")
-        d.anchor("cam", (x0 + 0.2 * w, y1, z0 + h - 0.26 * w))
+        d.prism(body, (0, t, 0), cap="side")
+        d.panel_on("y", y1, x0 + 0.1 * w, z0 + h - 0.6 * w, x0 + 0.52 * w, z0 + h - 0.1 * w, 0.12 * w, fill="left")
+        for dz in (0.2, 0.42):
+            d.circle_on("y", (x0 + 0.24 * w, y1, z0 + h - dz * w), 0.08 * w, fill="accent")
+        d.anchor("cam", (x0 + 0.24 * w, y1, z0 + h - 0.3 * w))
 
 
 # --- a person in the library's style ----------------------------------------------------------
-def _head(d, c, r, back):
-    """Head with hair. From behind the hair covers the head down to the nape; from the front it
-    is a cap with a curved hairline."""
-    d.sphere(c, r, fill=SKIN)
-    X, Y = d._proj(c)
+# Each part is one shape with one outline (a whole sleeve, the trousers, head with neck and ears),
+# drawn far to near: shoes under the trouser hems, the far arm behind the body, the near arm over
+# it, the hands last. Heights: shoes to 0.8, hips 8.4, shirt hem 8.9, shoulders 14.1, head 17.3.
+def _ring(d, x, y, rx, ry, z, n=32):
+    return [d._proj((x + rx * math.cos(2 * math.pi * i / n), y + ry * math.sin(2 * math.pi * i / n), z)) for i in range(n)]
+
+
+def _hand(d, c, r=0.34):
+    d.blob([d.disc2(c, r)], SKIN)
+
+
+def _arm(d, shoulder, elbow, wrist):
+    """A whole sleeve, shoulder to wrist, as one shape."""
+    d.blob([d.capsule2(shoulder, elbow, 0.45, 0.4), d.capsule2(elbow, wrist, 0.4, 0.33)], CLOTH)
+
+
+def _shoe(d, fx, fy, fwd):
+    """A shoe at (fx, fy), toe along fwd (+1: +y, -1: -y): the sole's outline on the floor with
+    the ankle and a lower toe cap above it, as one convex shape (the toe slopes down)."""
+    heel, toe = (fx, fy - 0.3 * fwd), (fx, fy + 1.3 * fwd)
+    pts = []
+    for (cx, cy), rx, ry, z in ((heel, 0.47, 0.5, 0), (toe, 0.46, 0.42, 0), (heel, 0.46, 0.46, 0.82), (toe, 0.36, 0.3, 0.42)):
+        pts += [d._proj((cx + rx * math.cos(a), cy + ry * math.sin(a), z)) for a in [i * math.pi / 16 for i in range(32)]]
+    d.blob([hull(pts)], "side")
+
+
+def _trousers(d, x, y, feet):
+    hips = hull(_ring(d, x, y, 1.58, 0.9, 8.3) + _ring(d, x, y, 1.58, 0.9, 9.3))
+    legs = [d.capsule2((x + sx * 0.8, y, 8.4), (fx, fy, 0.95), 0.76, 0.55) for sx, (fx, fy) in zip((-1, 1), feet)]
+    d.blob([hips] + legs, TROUSERS)
+
+
+def _torso(d, x, y):
+    d.blob([hull(_ring(d, x, y, 1.75, 0.95, 13.5) + _ring(d, x, y, 1.62, 0.9, 8.9)),
+            d.capsule2((x - 1.6, y, 13.55), (x + 1.6, y, 13.55), 0.55)], CLOTH)
+
+
+def _head(d, x, y, back):
+    """Head, neck and ears as one skin shape, then hair with a little volume, clipped by a
+    hairline: from behind it covers the head down to the nape, from the front a crown with
+    sideburns. The ears stay outside the hair."""
+    lo, hi, r = (x, y, 15.75), (x, y, 16.3), 0.98
+    head = d.capsule2(lo, hi, r)
+    ears = [d.disc2((x + sx * 1.12, y, 15.95), 0.27) for sx in (-1, 1)]
+    d.blob([d.capsule2((x, y, 13.9), (x, y, 15.2), 0.4), head] + ears, SKIN)
+    X, Y = d._proj((x, y, 16.02))
     R = r * d.s * math.sqrt(1.5)
-    top = [(X + R * math.cos(a), Y + R * math.sin(a)) for a in [math.pi + math.pi * i / 40 for i in range(41)]]
+    hair = d.capsule2((x, y, 15.85), (x, y, 16.42), 1.04)
     if back:
-        line = [(X + R * math.cos(a), Y + R * 0.62 * math.sin(a)) for a in [math.pi * i / 40 for i in range(41)]]
+        line = [(X + 1.25 * R * k / 10, Y + 0.72 * R - 0.1 * R * (1 - (k / 10) ** 2)) for k in range(10, -11, -1)]
     else:
-        line = [(X + R * math.cos(a), Y - 0.12 * R + R * 0.32 * math.sin(a)) for a in [math.pi * i / 40 for i in range(41)]]
-    d.poly2(top + line, HAIR, "stroke")
-
-
-def _body(d, x, y):
-    """Hips, torso, shoulders, neck: the middle of the figure."""
-    d.slab(_ell(x, y, 1.72, 1.05), 7.3, 9.2, fill=TROUSERS)
-    d.slab(_ell(x, y, 2.0, 1.18), 9.0, 13.75)
-    d.capsule((x - 1.6, y, 13.55), (x + 1.6, y, 13.55), 0.62, fill=CLOTH)
-    d.cylinder_z(x, y, 0.42, 13.9, 14.75, fill=SKIN)
-
-
-def _legs(d, x, y, toes):
-    for sx in (-0.72, 0.72):
-        d.capsule((x + sx, y, 0.95), (x + sx, y, 7.9), 0.7, fill=TROUSERS)
-    for sx in (-0.72, 0.72):
-        d.box(x + sx - 0.48, y + (toes - 0.55 if toes > 0 else toes - 0.75), 0, 0.96, 2.0, 0.7, fill="side")
+        line = [(X + 1.25 * R * k / 10, Y - 0.42 * R + 0.62 * R * (k / 10) ** 4) for k in range(10, -11, -1)]
+    above = [(X - 1.6 * R, Y - 2.2 * R), (X + 1.6 * R, Y - 2.2 * R)] + line
+    d.blob([hair], HAIR, clip=above)
 
 
 def person(d, x, y, pose="scan"):
     """A person, feet at (x, y). scan: faces into the scene (up-right) holding a phone up, its
-    screen toward the viewer. talk: faces the viewer, phone held near the mouth. stand: faces
-    the viewer, arms down. Parts are drawn far to near."""
-    old = d.round
-    d.round = 0.6
+    screen toward the viewer. talk: faces the viewer, phone held in front of the mouth. stand:
+    faces the viewer, arms down."""
     if pose == "scan":
-        ph = (x + 1.8, y - 2.9, 13.1)
-        hz = ph[2] - 0.82  # hands hold the phone's bottom corners, so the screen stays clear
+        ph = (x + 1.75, y - 2.8, 13.0)
+        hz = ph[2] - 1.0  # hands grip the phone's bottom edge, below the screen
         phone_prop(d, *ph)
-        d.sphere((ph[0] - 0.5, ph[1] + 0.1, hz), 0.34, fill=SKIN)
-        d.capsule((x - 1.95, y - 0.1, 13.4), (x - 0.9, y - 1.5, 10.9), 0.44, fill=CLOTH)
-        d.capsule((x - 0.9, y - 1.5, 10.9), (ph[0] - 0.55, ph[1] + 0.1, hz - 0.1), 0.36, fill=CLOTH)
-        _legs(d, x, y, -0.6)
-        _body(d, x, y)
-        _head(d, (x, y + 0.05, 15.8), 1.12, back=True)
-        d.capsule((x + 1.95, y - 0.1, 13.4), (x + 2.6, y - 1.3, 10.7), 0.44, fill=CLOTH)
-        d.capsule((x + 2.6, y - 1.3, 10.7), (ph[0] + 0.55, ph[1] + 0.1, hz - 0.15), 0.36, fill=CLOTH)
-        d.sphere((ph[0] + 0.5, ph[1] + 0.12, hz), 0.34, fill=SKIN)
+        _arm(d, (x - 1.6, y - 0.05, 13.5), (x - 0.5, y - 1.6, 12.0), (ph[0] - 0.5, ph[1] + 0.12, hz - 0.05))
+        _hand(d, (ph[0] - 0.46, ph[1] + 0.14, hz))
+        feet = [(x - 0.8, y + 0.1), (x + 0.8, y - 0.25)]
+        for fx, fy in feet:
+            _shoe(d, fx, fy, -1)
+        _trousers(d, x, y, feet)
+        _torso(d, x, y)
+        _head(d, x, y, back=True)
+        _arm(d, (x + 1.6, y - 0.05, 13.5), (x + 2.05, y - 1.45, 12.15), (ph[0] + 0.5, ph[1] + 0.12, hz - 0.05))
+        _hand(d, (ph[0] + 0.46, ph[1] + 0.14, hz))
     else:
-        talk = pose == "talk"
-        d.capsule((x - 1.95, y + 0.1, 13.4), (x - 2.3, y + 0.25, 9.0), 0.44, fill=CLOTH)
-        d.sphere((x - 2.3, y + 0.3, 8.5), 0.36, fill=SKIN)
-        _legs(d, x, y, 0.6)
-        _body(d, x, y)
-        _head(d, (x, y, 15.8), 1.12, back=False)
-        if talk:
-            d.capsule((x + 1.95, y + 0.1, 13.4), (x + 2.55, y + 1.3, 11.6), 0.44, fill=CLOTH)
-            d.capsule((x + 2.55, y + 1.3, 11.6), (x + 1.3, y + 1.8, 14.3), 0.36, fill=CLOTH)
-            phone_prop(d, x + 0.85, y + 1.85, 15.0, facing="-y", w=0.85, h=1.75)
-            d.sphere((x + 1.3, y + 2.0, 14.5), 0.34, fill=SKIN)
-            d.anchor("mouth", (x + 0.3, y + 1.1, 15.4))
+        _arm(d, (x - 1.62, y + 0.05, 13.5), (x - 1.85, y + 0.15, 10.9), (x - 1.9, y + 0.3, 8.5))
+        _hand(d, (x - 1.92, y + 0.32, 8.05), 0.36)
+        feet = [(x - 0.8, y - 0.1), (x + 0.8, y + 0.2)]
+        for fx, fy in feet:
+            _shoe(d, fx, fy, 1)
+        _trousers(d, x, y, feet)
+        _torso(d, x, y)
+        _head(d, x, y, back=False)
+        if pose == "talk":
+            _arm(d, (x + 1.62, y + 0.05, 13.5), (x + 1.3, y + 0.95, 12.3), (x + 0.75, y + 1.15, 14.55))
+            phone_prop(d, x + 0.55, y + 1.25, 15.55, facing="-y", w=0.8, h=1.65)
+            _hand(d, (x + 0.62, y + 1.22, 14.8))
+            d.anchor("mouth", (x + 0.1, y + 0.9, 15.6))
         else:
-            d.capsule((x + 1.95, y + 0.1, 13.4), (x + 2.3, y + 0.25, 9.0), 0.44, fill=CLOTH)
-            d.sphere((x + 2.3, y + 0.3, 8.5), 0.36, fill=SKIN)
-    d.anchor("head", (x, y, 17.1))
-    d.round = old
+            _arm(d, (x + 1.62, y + 0.05, 13.5), (x + 1.85, y + 0.15, 10.9), (x + 1.9, y + 0.3, 8.5))
+            _hand(d, (x + 1.92, y + 0.32, 8.05), 0.36)
+    d.anchor("head", (x, y, 17.3))
 
 
 # --- rooms ---------------------------------------------------------------------------------------
@@ -157,7 +189,7 @@ def upper(d, x, w, z=11.6, h=4.2, depth=3.4):
 
 
 def target(d, name, part_anchor, x0, x1, yf, z0, z1):
-    """Name an object in a scene: its lime part and the face a scan cone lands on."""
+    """Name an object in a scene: its lime part and a face on it (scans use its obj-<name> group)."""
     if part_anchor in d.anchors:
         d.anchors[f"{name}-part"] = d.anchors[part_anchor]
     d.anchor(f"{name}-q-tl", (x0, yf, z1))
@@ -219,8 +251,9 @@ def calendar(d):
 
 def chat(d):
     """A message bubble with three dots."""
-    d.slab([(1.6, 4.6), (3.1, 4.6), (1.0, 6.7)], 0, 0.45)
-    d.slab(rounded_rect(0, 0, 8, 5.2, 1.3), 0, 0.45)
+    # one shape: the bubble and its tail, outlined together
+    foot = unary_union([Polygon(rounded_rect(0, 0, 8, 5.2, 1.3, n=10)), Polygon([(1.5, 4.9), (3.2, 4.9), (0.9, 6.9)])])
+    d.prism([(u, v, 0) for u, v in list(foot.exterior.coords)[:-1]], (0, 0, 0.45), cap="top")
     for x in (2.6, 4.0, 5.4):
         d.circle_on("z", (x, 2.6, 0.45), 0.42, fill="accent")
     d.anchor("dots", (4.0, 2.6, 0.45))
@@ -322,8 +355,10 @@ def scenes(lib):
     def place(d, name, x, y, z=0.0, part=None, fn=None):
         """Draw library object `name` at (x, y, z); return its measured box (x0, y0, x1, y1, z1)."""
         before = len(d.els)
+        d.group(f"obj-{name}")
         with d.at(x, y, z):
             (fn or lib[name])(d)
+        d.end()
         return before
 
     def kitchen(d, pose):
@@ -463,7 +498,9 @@ def scenes(lib):
     for name, (part, (x0, x1), yf, zt) in SCAN.items():
         def fn(d, name=name, part=part, x0=x0, x1=x1, yf=yf, zt=zt):
             d.group("objects")
+            d.group("obj-obj")
             lib[name](d)
+            d.end()
             target(d, "obj", part, x0, x1, yf, 0.2, zt)
             if name == "smoke-detector":  # a ceiling detector is scanned from below: its top face
                 for k, p in (("tl", (-1.9, -1.9, 1.55)), ("tr", (1.9, -1.9, 1.55)), ("bl", (-1.9, 1.9, 1.55))):

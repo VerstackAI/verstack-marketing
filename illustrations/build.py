@@ -7,7 +7,7 @@ import json
 import math
 import pathlib
 import sys
-from iso import Drawing, rounded_rect
+from iso import hull, Drawing, rounded_rect
 from scenes_more import MORE
 import phone_site
 import scenes_motion
@@ -161,29 +161,47 @@ def dishwasher(d, hi=False):
 
 
 def water_heater(d):
-    R = 2.4
-    d.cylinder_z(0, 0, R + 0.1, 0, 0.45)
-    d.cylinder_z(0, 0, R, 0.45, 9.0)
-
-    def band(z, a0=-45, a1=135, r=R):
-        pts = [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z) for a in range(a0, a1 + 1, 3)]
-        d.poly3(pts, close=False)
-
-    band(1.3)
-    band(8.2)
-    # rating plate wrapped on the front of the tank
-    top = [(R * math.cos(math.radians(a)), R * math.sin(math.radians(a)), 6.4) for a in range(25, 66, 2)]
-    bot = [(R * math.cos(math.radians(a)), R * math.sin(math.radians(a)), 5.0) for a in range(65, 24, -2)]
-    d.poly3(top + bot)
-    # gas control and pipes
-    c = math.cos(math.radians(45)) * R
-    d.box(c - 0.2, c - 0.2, 1.7, 0.75, 0.75, 0.8)
-    d.cylinder_z(1.05, -1.05, 0.22, 9.0, 10.2)
-    d.cylinder_z(-1.05, 1.05, 0.22, 9.0, 10.2)
-    d.cylinder_z(0, 0, 0.95, 9.0, 9.35)
-    d.cylinder_z(0, 0, 0.55, 9.35, 11.0)
-    d.anchor("plate", (R * math.cos(math.radians(45)), R * math.sin(math.radians(45)), 5.7))
-    d.anchor("valve", (c + 0.2, c + 0.2, 2.1))
+    """A gas water heater in its drip pan. Parts sit on the slanted faces (the +x and +y sides),
+    so they read as isometric parts, not stickers facing the viewer."""
+    R, Z = 2.3, 9.0
+    rim = lambda r, z, a0=-45, a1=135: [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z) for a in range(a0, a1 + 1, 3)]
+    # drip pan: a shallow tray with its inner rim showing
+    d.cylinder_z(0, 0, R + 0.65, 0, 0.42)
+    d.circle_on("z", (0, 0, 0.42), R + 0.45, stroke="muted", sw=1)
+    # tank with a rounded shoulder up to a flat cap
+    circ = lambda r, z: [(r * math.cos(2 * math.pi * i / 72), r * math.sin(2 * math.pi * i / 72), z) for i in range(72)]
+    d.poly2(hull([d._proj(p) for p in circ(R, 0.42) + circ(R, Z) + circ(R - 0.32, Z + 0.34)]), "side", "stroke", d.sw * d.sil)
+    d.poly2(hull([d._proj(p) for p in circ(R, Z) + circ(R - 0.32, Z + 0.34)]), "top", "stroke")
+    d.poly3(circ(R - 0.32, Z + 0.34), "top")
+    for z in (1.15, Z - 0.75):
+        d.poly3(rim(R, z), close=False, stroke="muted", sw=1)
+    # rating label wrapped on the +y side (it slants like a left face)
+    top = [(R * math.cos(math.radians(a)), R * math.sin(math.radians(a)), 6.5) for a in range(52, 97, 3)]
+    bot = [(R * math.cos(math.radians(a)), R * math.sin(math.radians(a)), 4.9) for a in range(94, 51, -3)]
+    d.poly3(top + bot, "top")
+    for z in (6.0, 5.6, 5.2):
+        d.poly3([(R * math.cos(math.radians(a)), R * math.sin(math.radians(a)), z) for a in range(58, 89, 3)], close=False, stroke="muted", sw=1)
+    # burner access door, low on the +x side
+    door = [(R * math.cos(math.radians(a)), R * math.sin(math.radians(a)), 1.55) for a in range(4, 41, 3)]
+    door += [(R * math.cos(math.radians(a)), R * math.sin(math.radians(a)), 0.75) for a in range(40, 3, -3)]
+    d.poly3(door, "top")
+    # gas control valve on the +x face: a box with its knob, the supply pipe running down to the pan
+    d.box(R - 0.25, -0.55, 2.0, 0.85, 1.1, 1.0)
+    d.circle_on("x", (R + 0.6, 0.0, 2.55), 0.26, fill="top")
+    d.cylinder_z(R + 0.3, -0.38, 0.13, 0.42, 2.0)
+    # temperature and pressure relief valve near the top of the +y side, its discharge pipe down
+    d.cylinder_z(0.0, R + 0.38, 0.14, 0.9, Z - 0.9)
+    d.box(-0.28, R - 0.2, Z - 1.45, 0.56, 0.75, 0.6)
+    # top: cold in and hot out, with fittings, and the flue under its draft hood
+    for x, y in ((1.15, -1.15), (-1.15, 1.15)):
+        d.cylinder_z(x, y, 0.3, Z + 0.34, Z + 0.62)
+        d.cylinder_z(x, y, 0.2, Z + 0.62, Z + 1.75)
+    d.cylinder_z(0, 0, 0.62, Z + 0.34, Z + 0.62)
+    d.cylinder_z(0, 0, 0.38, Z + 0.62, Z + 1.05)
+    d.cylinder_z(0, 0, 0.82, Z + 1.05, Z + 1.32)
+    d.cylinder_z(0, 0, 0.5, Z + 1.32, Z + 2.2)
+    d.anchor("plate", (R * math.cos(math.radians(73)), R * math.sin(math.radians(73)), 5.7))
+    d.anchor("valve", (R + 0.6, 0.0, 2.55))
 
 
 def condenser(d):

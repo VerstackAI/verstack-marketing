@@ -39,14 +39,13 @@
   const ROOM_STAGES = [{ g: "room", t0: 0.15, span: 0.8, dur: 0.5 }, { g: "objects", t0: 0.55, span: 1.5, dur: 0.5 }, { g: "person", t0: 1.75, span: 0.7, dur: 0.45 }];
 
   function roomScan(room, obj, mode) {
-    const label = { sweep: "", mesh: ", mesh", phone: ", on the phone" }[mode];
+    const label = { sweep: "", rise: ", rising scan", phone: ", on the phone" }[mode];
     VS.clip({
       id: `walk-${room}-${obj}${mode === "sweep" ? "" : `-${mode}`}`, group: "Walk and talk", name: `Scan the ${NAME[obj]}${label}`,
       build(f) {
         const c = one(f), d = Drawing(c, `room-${room}`, { fill: 0.88, fillW: 0.9, lime: `${obj}-part` });
         const s = F.ScreenGroup(d), view = C.object(d, s, obj);
-        const cone = F.Cone(d, "cam", `${obj}-q`);
-        const marks = mode === "mesh" ? F.Mesh(d, `${obj}-q`) : F.Cloud(d, `${obj}-q`, { n: 70 });
+        const scan = F.Scan(d, "cam", `#obj-${obj}`, { up: mode === "rise" });
         const zoomed = mode === "phone";
         const S0 = zoomed ? 3.7 : 2.9, S1 = S0 + 2.3, HL = (zoomed ? S1 + 1.2 : S1) + 0.1;
         const sc = screenCentre(d);
@@ -55,8 +54,7 @@
           render(t) {
             F.drawStages(d, t, ROOM_STAGES, HL);
             view.at(t, S0, S1 - S0);
-            cone.at(t, S0, S1);
-            marks.at(t, S0 + 0.3, 1.5, HL + 0.6);
+            scan.at(t, S0, S1);
             if (zoomed) VS.moves.zoom(d, t, 2.7, 1.0, 11, sc, S1);
           },
         };
@@ -64,9 +62,9 @@
     });
   }
   Object.entries(ROOMS).forEach(([room, objs]) => objs.forEach((o) => roomScan(room, o, "sweep")));
-  Object.entries(ROOMS).forEach(([room, objs]) => roomScan(room, objs[0], "mesh"));
+  Object.entries(ROOMS).forEach(([room, objs]) => roomScan(room, objs[0], "rise"));
   Object.entries(ROOMS).forEach(([room, objs]) => roomScan(room, objs[objs.length > 1 ? 1 : 0], "phone"));
-  [["utility", "furnace"], ["kitchen", "fridge"], ["utility", "electrical-panel"]].forEach(([r, o]) => roomScan(r, o, "mesh"));
+  [["utility", "furnace"], ["kitchen", "fridge"], ["utility", "electrical-panel"]].forEach(([r, o]) => roomScan(r, o, "rise"));
 
   // 2. Talk to the agent ------------------------------------------------------------------------
   /** A person talks; the words travel to something on the right, which then lights. */
@@ -133,8 +131,8 @@
   phoneClip("phone-calendar", "Visits batched into one day", (d, s, T0) => { const v = C.calendar(d, s); return (t) => v.at(t, T0, 1.3); });
   phoneClip("phone-voice", "Talking to the agent", (d, s, T0) => { const v = C.wave(d, s); return (t) => v.at(t, T0, 5.2); });
   phoneClip("phone-report", "Report ready", (d, s, T0) => { const v = C.doc(d, s); return (t) => v.at(t, T0, 0.12); });
-  phoneClip("phone-mesh", "Mesh on the screen", (d, s, T0) => { const v = C.viewfinder(d, s), m = F.Mesh(d, "scr", { nx: 6, ny: 12, layer: null }); return (t) => { v.at(t, T0, 2.4); m.at(t, T0 + 0.3, 1.6); }; });
-  phoneClip("phone-points", "Points captured", (d, s, T0) => { const v = C.viewfinder(d, s), m = F.Cloud(d, "scr", { n: 120, layer: null }); return (t) => { v.at(t, T0, 2.4); m.at(t, T0 + 0.2, 1.8); }; }, { recordAt: 4.4 });
+  phoneClip("phone-sweep", "Scan sweeping the viewfinder", (d, s, T0) => { const v = C.viewfinder(d, s), m = F.ScreenSweep(s); return (t) => { v.at(t, T0, 2.4); m.at(t, T0 + 0.3, T0 + 2.6); }; });
+  phoneClip("phone-captured", "Capture filling in", (d, s, T0) => { const v = C.viewfinder(d, s), m = F.ScreenSweep(s, { up: true }); return (t) => { v.at(t, T0, 2.4); m.at(t, T0 + 0.2, T0 + 2.8); }; }, { recordAt: 4.4 });
   ["dishwasher", "fridge", "range", "washer-dryer", "vanity", "toilet", "water-heater", "furnace", "electrical-panel", "thermostat", "smoke-detector", "condenser", "rooftop-unit", "toolbox"].forEach((o) => {
     phoneClip(`phone-sees-${o}`, `The ${NAME[o]} in the viewfinder`, (d, s, T0) => { const v = C.object(d, s, o); return (t) => v.at(t, T0 + 0.3, 2.4); }, { duration: 6.4, recordAt: 4.4 });
   });
@@ -146,20 +144,19 @@
   const SCAN = ["dishwasher", "fridge", "range", "washer-dryer", "vanity", "toilet", "water-heater", "furnace", "condenser", "rooftop-unit", "electrical-panel", "thermostat", "smoke-detector", "toolbox"];
   function scanThing(o, mode) {
     VS.clip({
-      id: `scan-${o}${mode === "mesh" ? "-mesh" : ""}`, group: "Scan a thing", name: `${cap(NAME[o])}${mode === "mesh" ? ", mesh" : ""}`,
+      id: `scan-${o}${mode === "rise" ? "-rise" : ""}`, group: "Scan a thing", name: `${cap(NAME[o])}${mode === "rise" ? ", rising scan" : ""}`,
       build(f) {
         const c = one(f), d = Drawing(c, `scan-${o}`, { fill: 0.74, fillW: 0.86, lime: "obj-part" });
         const s = F.ScreenGroup(d), view = C.object(d, s, o);
-        const cone = F.Cone(d, "cam", "obj-q");
-        const marks = mode === "mesh" ? F.Mesh(d, "obj-q") : F.Cloud(d, "obj-q", { n: 80 });
+        const scan = F.Scan(d, "cam", "#obj-obj", { up: mode === "rise" });
         const S0 = 2.3, S1 = 4.6, HL = 4.7;
         const st = [{ g: "objects", t0: 0.15, span: span(d, 0.8, 1.4), dur: 0.5 }, { g: "person", t0: 1.3, span: 0.4, dur: 0.4 }];
-        return { duration: HL + 0.48 + 1.6, render(t) { F.drawStages(d, t, st, HL); view.at(t, S0, S1 - S0); cone.at(t, S0, S1); marks.at(t, S0 + 0.3, 1.5, HL + 0.6); } };
+        return { duration: HL + 0.48 + 1.6, render(t) { F.drawStages(d, t, st, HL); view.at(t, S0, S1 - S0); scan.at(t, S0, S1); } };
       },
     });
   }
-  SCAN.forEach((o) => scanThing(o, "points"));
-  ["dishwasher", "fridge", "washer-dryer", "furnace", "electrical-panel", "rooftop-unit"].forEach((o) => scanThing(o, "mesh"));
+  SCAN.forEach((o) => scanThing(o, "sweep"));
+  ["dishwasher", "fridge", "washer-dryer", "furnace", "electrical-panel", "rooftop-unit"].forEach((o) => scanThing(o, "rise"));
 
   // 5. Laptop: the detailed laptop and what its screen shows ----------------------------------------
   function laptopClip(id, name, setup, { duration = 6.6, zoomIn = false } = {}) {

@@ -15,6 +15,9 @@ import math
 import pathlib
 import re
 
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
+
 C30 = math.cos(math.radians(30))
 S30 = math.sin(math.radians(30))
 
@@ -129,13 +132,13 @@ class Drawing:
             a += f' stroke-dasharray="{dash}"'
         return a
 
-    def poly3(self, pts, fill="bg", stroke="stroke", sw=None, close=True, dash=None):
+    def poly3(self, pts, fill="bg", stroke="stroke", sw=None, close=True, dash=None, extra=""):
         p2 = [self._pt(p) for p in pts]
         d = " ".join(f"{x:.2f},{y:.2f}" for x, y in p2)
         tag = "polygon" if close else "polyline"
         if not close:
             fill = None
-        self.els.append(f'<{tag} points="{d}" {self._attrs(fill, stroke, sw, dash)}/>')
+        self.els.append(f'<{tag} points="{d}" {self._attrs(fill, stroke, sw, dash)}{extra}/>')
 
     def poly2(self, p2, fill="bg", stroke="stroke", sw=None, close=True):
         for x, y in p2:
@@ -271,12 +274,41 @@ class Drawing:
         """A rounded limb between two 3D points: the hull of the two end balls."""
         self.poly2(hull(self._disc2(a, r) + self._disc2(b, r)), fill, stroke, self.sw * self.sil)
 
-    def panel_on(self, plane, at, u0, v0, u1, v1, r, fill=None, stroke="stroke", sw=None):
+    def panel_on(self, plane, at, u0, v0, u1, v1, r, fill=None, stroke="stroke", sw=None, extra="", n=5):
         """Rounded rectangle on a face (a key, a screen, a badge). Planes as rect_on."""
         pts = []
-        for x, y in rounded_rect(u0, v0, u1, v1, min(r, 0.49 * (u1 - u0), 0.49 * (v1 - v0)), n=5):
+        for x, y in rounded_rect(u0, v0, u1, v1, min(r, 0.49 * (u1 - u0), 0.49 * (v1 - v0)), n=n):
             pts.append((at, x, y) if plane == "x" else (x, at, y) if plane == "y" else (x, y, at))
-        self.poly3(pts, fill, stroke, sw)
+        self.poly3(pts, fill, stroke, sw, extra=extra)
+
+    # --- one shape from several (no seams between stacked parts) ------------------------
+    def blob(self, polys2d, fill, stroke="stroke", sw=None, clip=None):
+        """Draw the union of several screen-space outlines as one shape with one outline (an arm
+        from two segments, a head and neck, a pair of trousers). clip: keep only the part inside
+        this screen-space outline (hair inside the head)."""
+        u = unary_union([Polygon(p).buffer(0) for p in polys2d if len(p) >= 3])
+        if clip is not None:
+            u = u.intersection(Polygon(clip).buffer(0))
+        for g in ([u] if u.geom_type == "Polygon" else [g for g in getattr(u, "geoms", []) if g.geom_type == "Polygon"]):
+            if g.is_empty:
+                continue
+            self.poly2(list(g.exterior.coords)[:-1], fill, stroke, sw or self.sw * self.sil)
+
+    def capsule2(self, a, b, r0, r1=None):
+        """Screen outline of a limb segment from a to b, radius r0 tapering to r1."""
+        return hull(self._disc2(a, r0) + self._disc2(b, r1 if r1 is not None else r0))
+
+    def disc2(self, c, r):
+        return self._disc2(c, r)
+
+    def prism(self, face, vec, cap="top", side="side", stroke="stroke", extra=""):
+        """A flat face of any shape (convex or not, in any plane) pushed along vec into a solid:
+        its silhouette (the union of both faces and every side wall) in one outline, then the
+        cap face (the one at face + vec, toward the viewer)."""
+        top = [tuple(p[i] + vec[i] for i in range(3)) for p in face]
+        walls = [[self._proj(face[i]), self._proj(face[(i + 1) % len(face)]), self._proj(top[(i + 1) % len(face)]), self._proj(top[i])] for i in range(len(face))]
+        self.blob([[self._proj(p) for p in face], [self._proj(p) for p in top]] + walls, side, stroke)
+        self.poly3(top, cap, stroke, extra=extra)
 
     def screen(self, prefix, tl, tr, bl):
         """Record a screen's corners (3D) as anchors <prefix>-tl/-tr/-bl/-br, so motion code can

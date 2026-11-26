@@ -24,7 +24,7 @@ The catalog shows the tokens, every component working, all 50 motion clips playi
 | `src/components.js` | Frame, Layout, Card, Drawing, Phone, Push Screen, Screen, Part, Ring, Tracer, Sweep |
 | `src/runtime.js` | The clip registry, `VS.mount` and `VS.play` |
 | `src/clips.js`, `src/clips2.js` | The motion library (198 clips) |
-| `src/fx.js` | Effects: scan cone, points, mesh, voice waves, screens, compositions, links |
+| `src/fx.js` | Effects: lime gradient scans, voice waves, screens clipped to their real shape, compositions, links |
 | `build.py` | Writes the generated files in `src/` |
 | `scripts/verify.py` | Checks every clip in both modes in a real browser: no text, centred, one lime element, lime part at most 20% of its drawing |
 | `RULES.md`, `COMPONENT_INDEX.md`, `DESIGN_SYSTEM.md`, `CHANGELOG.md`, `AGENT_CONTEXT.md` | Rules, canonical names, principles, history, agent notes |

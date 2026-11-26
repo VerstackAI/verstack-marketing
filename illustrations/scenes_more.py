@@ -310,7 +310,7 @@ def laptop(d):
     m, chin, brow = 0.38, 0.75, 0.45
     tl, tr, bl = lid(m, 1 - brow / LH), lid(W - m, 1 - brow / LH), lid(m, chin / LH)
     br = lid(W - m, chin / LH)
-    d.poly3([tl, tr, br, bl], fill="top", stroke="muted")
+    d.poly3([tl, tr, br, bl], fill="top", stroke="muted", extra=' data-screen="1"')
     d.layer("screen")
     d.screen("scr", tl, tr, bl)
     cam = lid(W / 2, 1 - brow / 2 / LH)
